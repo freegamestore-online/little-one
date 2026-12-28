@@ -23,10 +23,23 @@ export function wear(age: number, what: Outfit, t: Taste): Cut[] {
   }
   const big = Math.min(1, Math.max(0, (age - 2) / 10));
   if (what === "night") return [{ neck: 1.02, low: 0.04, arm: 1.9, leg: 0.16, loose: 0.013 + 0.012 * big, color: pale(main, 0.55), color2: main, pattern: age < 10 ? 3 : 1, rib: main, over: 1 }, { neck: 0.4, arm: 0, leg: 1.8, loose: 0.014 + 0.012 * big, color: pale(main, 0.55), color2: main, pattern: age < 10 ? 3 : 1, rib: main }];
+  if (age >= 11) return older(age, what, t);
   const under: Cut = { neck: 0.4, arm: 0, leg: 1.86, loose: 0.012 + 0.012 * big, color: "#3f5470", ...jeans, rib: "#3f5470" };
-  const feet = what === "out" ? shoes(age < 11 ? second : "#e6e3dc") : socks(pale(second, 0.6));
-  if (age < 11) return [under, { neck: 1.02, low: 0.03, arm: what === "out" ? 1.92 : 0.62, leg: 0.16, loose: 0.012 + 0.008 * big, color: main, color2: pale(main, 0.65), pattern: what === "out" ? 0 : pattern === 3 ? 1 : pattern, rib: second, over: 1 }, feet];
-  return [under, { neck: 1.0, low: 0.02, arm: 1.93, leg: 0.16, loose: 0.03, soft: 1, color: what === "doctor" ? pale(main, 0.2) : main, color2: pale(main, 0.6), pattern: 0, rib: main, over: 1 }, feet];
+  const feet = what === "out" ? shoes(second) : socks(pale(second, 0.6));
+  return [under, { neck: 1.02, low: 0.03, arm: what === "out" ? 1.92 : 0.62, leg: 0.16, loose: 0.012 + 0.008 * big, color: main, color2: pale(main, 0.65), pattern: what === "out" ? 0 : pattern === 3 ? 1 : pattern, rib: second, over: 1 }, feet];
+}
+
+/** What a teenager picks: a hoodie, a sweater or a loose T-shirt, with jeans that change from year to year. */
+function older(age: number, what: Outfit, t: Taste): Cut[] {
+  const { main } = t, year = Math.floor(age) + t.hair + t.pattern;
+  const [c1, c2] = ([["#3d4f68", "#8299b5"], ["#23282f", "#4b535e"], ["#5b7391", "#a9bcd0"]] as const)[year % 3]!;
+  const legs: Cut = { neck: 0.4, arm: 0, leg: 1.97, loose: 0.012, folds: 0.003, color: c1, color2: c2, rib: c1, pattern: 4 };
+  const feet = what === "out" ? { ...shoes("#e9e7e1"), sneaker: true } : socks("#e4e2dc");
+  const kind = what === "doctor" ? 2 : what === "out" ? 0 : year % 3;
+  const top: Cut = kind === 2
+    ? { neck: 1.05, low: -0.05, arm: 0.86, leg: 0.3, loose: 0.026, folds: 0.005, color: pale(main, 0.62), rib: pale(main, 0.55), over: 1 }
+    : { neck: 1.05, low: 0.0, arm: 1.93, leg: 0.2, loose: 0.03, folds: 0.0065, band: true, hood: kind === 0, color: main, rib: main, over: 1 };
+  return [legs, top, feet];
 }
 
 /** Hair by age: down at birth, wisps, then a cut that they come to choose. */

@@ -1,3 +1,4 @@
+import { mat as plain } from "./mats";
 import * as THREE from "three";
 import { joint, shape, type Data, type Genes } from "./shape";
 import { lean, run, smooth, type Smooth } from "./smooth";
@@ -242,6 +243,9 @@ export class Child {
     sk.u.uTone!.value = tone(look.melanin * (0.8 + 0.2 * Math.min(1, age)));
     sk.u.uMel!.value = look.melanin;
     sk.u.uYoung!.value = young;
+    const teen = Math.max(0, Math.min(1, (age - 10) / 3));
+    sk.u.uSpots!.value = 0.28 * teen * (1 - Math.max(0, age - 16) * 0.35);
+    sk.u.uFreck!.value = 0.45 * Math.min(1, age / 6) * Math.max(0, 1 - look.melanin * 3);
     sk.u.uHair!.value = new THREE.Color(look.hair);
     this.body = this.wear(g, sk.mat);
     (g.attributes.position as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
@@ -281,7 +285,9 @@ export class Child {
       m.scale.setScalar(r * 0.985);
       e.u.uIris!.value = new THREE.Color(look.iris);
       e.u.uIris2!.value = new THREE.Color(look.iris2);
-      e.u.uSize!.value = 0.56 + 0.07 * Math.max(0, 1 - age / 5);
+      const old = Math.max(0, Math.min(1, (age - 8) / 5));
+      e.u.uSize!.value = 0.56 + 0.07 * Math.max(0, 1 - age / 5) - 0.035 * old;
+      e.u.uDeep!.value = old;
       e.u.uBlue!.value = Math.max(0, 1 - age / 6);
       this.bones.head!.add(m);
       this.eyes.push({ mesh: m, u: e.u, c, r });
@@ -333,7 +339,7 @@ export class Child {
   private lashes(age: number) {
     const s = this.kit.lashes;
     const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.look.hair).multiplyScalar(0.35), roughness: 0.6, side: THREE.DoubleSide, alphaToCoverage: true, transparent: false });
-    const len = Math.min(1, 0.6 + age / 6);
+    const len = Math.min(1, 0.6 + age / 6) + 0.12 * Math.max(0, Math.min(1, (age - 8) / 5)) * (1 - this.look.genes.male * 0.7);
     const mesh = this.more(s, mat);
     const a = new Float32Array(s.r * 3);
     const p = run(s, this.rest);
@@ -390,16 +396,27 @@ export class Child {
   }
 
   /** Clothes are cut from one close-fitting shape: where it ends at the neck, arms, waist and legs. */
+  private hoods: THREE.SkinnedMesh[] = [];
   dress(cuts: Cut[]) {
     for (const c of this.clothes) {
       this.root.remove(c);
       c.geometry.dispose();
       (c.material as THREE.Material).dispose();
     }
+    for (const o of this.hoods.splice(0)) {
+      this.root.remove(o);
+      o.geometry.dispose();
+      for (const m of o.material as THREE.Material[]) m.dispose();
+    }
     this.clothes = cuts.map((c) => {
-      const { geo, mat, shade } = cloth(this.kit, this.rest, c, this.size.height, this.age);
+      const { geo, mat, shade, hood } = cloth(this.kit, this.rest, c, this.size.height, this.age);
       const m = this.wear(geo, mat);
       m.customDepthMaterial = shade;
+      if (hood) {
+        const o = this.wear(hood, plain("fur", c.color, { sheen: 0.4, side: THREE.DoubleSide }));
+        o.material = [o.material as THREE.Material, plain("matt", "#e9e6df")];
+        this.hoods.push(o);
+      }
       return m;
     });
     // skin that is well inside a garment is never drawn, so that it cannot show through

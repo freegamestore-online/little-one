@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Child, Face } from "./child";
 import { LIMB, Rig, SIZE, Spring, flat } from "./pose";
-import { POSES, type PoseName } from "./poses";
+import { OLDER, POSES, type PoseName } from "./poses";
 
 export type Mood = "calm" | "smile" | "laugh" | "fuss" | "cry" | "sad" | "angry" | "sleepy" | "sleep" | "wonder" | "suck" | "eat" | "talk" | "proud" | "ill" | "yuck" | "bored";
 
@@ -93,7 +93,7 @@ export class Actor {
 
   pose(n: PoseName, now = false) {
     this.poseName = n;
-    this.to = flat(POSES[n]());
+    this.to = flat(((this.child.age >= 10 && OLDER[n]) || POSES[n])());
     if (now) {
       this.body.jump(this.to);
       this.lift = NaN;
@@ -262,6 +262,15 @@ export class Actor {
   private mimic(dt: number, asleep: boolean, breathe: number) {
     const m = this.mood, t = this.t;
     const want: Face = { ...FACES[m] };
+    if (this.child.age > 9 && m !== "sleep") {
+      // from about ten the lids rest lower and the brows do less
+      const old = Math.min(1, (this.child.age - 9) / 4);
+      for (const s of ["Left", "Right"]) {
+        want["eyeBlink" + s] = Math.max(want["eyeBlink" + s] ?? 0, (m === "wonder" ? 0.05 : 0.17) * old);
+        if (want["browOuterUp" + s]) want["browOuterUp" + s]! *= 1 - 0.6 * old;
+      }
+      if (want.browInnerUp) want.browInnerUp *= 1 - 0.45 * old;
+    }
     this.blinkAt -= dt;
     if (this.blinkAt < 0 && !asleep) {
       this.blink = 1;

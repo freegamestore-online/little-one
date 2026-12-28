@@ -3,6 +3,7 @@ import { geometry, type Kit } from "./child";
 import { joint } from "./shape";
 import { lean, run, type Smooth } from "./smooth";
 import { grain } from "./noise";
+import { hood } from "./hood";
 
 /** A garment. neck, waist: 0 at the hips, 1 at the base of the neck. arm: 0 shoulder, 1 elbow, 2 wrist. leg: 0 hip, 1 knee, 2 ankle, 3 toes. */
 export interface Cut {
@@ -20,6 +21,12 @@ export interface Cut {
   soft?: number;
   snaps?: boolean;
   over?: number; // layer
+  /** Cut like older children's clothes: straight legs and sleeves that fall in folds. How deep the folds are. */
+  folds?: number;
+  hood?: boolean;
+  /** A ribbed band that gathers the bottom of a sweater. */
+  band?: boolean;
+  sneaker?: boolean;
 }
 
 /** Where each point of a surface is on the body: up the trunk, along the arm, along the leg. */
@@ -87,10 +94,15 @@ export function cloth(kit: Kit, rest: Float32Array, c: Cut, tall: number, age: n
   const { coord, at, hip, arm, leg, round } = coords(kit, rest, s, p);
   const out = p.slice();
   const top = c.low !== undefined;
+  if (c.folds && c.leg > 1.5) {
+    // long trousers end in a level ring round the ankle, whatever the foot does
+    const a = leg[1]!, b = leg[2]!, e = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z), v = new THREE.Vector3();
+    for (let i = 0; i < s.n; i++) if (coord[i * 4 + 2]! > 1.6) coord[i * 4 + 2] = 1 + v.set(Math.abs(p[i * 3]!) - a.x, p[i * 3 + 1]! - a.y, p[i * 3 + 2]! - a.z).dot(e) / e.lengthSq();
+  }
   for (let i = 0; i < s.n; i++) {
     const up = coord[i * 4]!, a = coord[i * 4 + 1]!, l = coord[i * 4 + 2]!;
     let give = c.loose + (c.over ?? 0) * 0.0035;
-    if (a > 0) give *= a > c.arm - 0.25 && c.arm > 1.5 ? 0.45 : 0.85;
+    if (a > 0) give *= a > c.arm - 0.25 && c.arm > 1.5 ? 0.45 : c.folds ? 0.2 + 0.5 * THREE.MathUtils.smoothstep(a, 0.05, 0.6) : 0.85;
     if (l > 2) give *= 0.35;
     // trousers are tucked away under what hangs over them
     if (c.neck < 0.6 && c.leg > 1 && a < 0) give *= 0.25 + 0.75 * (1 - THREE.MathUtils.smoothstep(up, -0.12, 0.06));
@@ -104,6 +116,18 @@ export function cloth(kit: Kit, rest: Float32Array, c: Cut, tall: number, age: n
   relax(s, out, p, n, Math.round(3 + c.loose * 500) + (c.soft && !c.from ? 90 : 0));
   if (c.neck < 0.6 && c.leg > 1) for (let i = 0; i < s.n; i++) { const t = THREE.MathUtils.smoothstep(coord[i * 4]!, -0.08, 0.05) * (coord[i * 4 + 2]! > 0.2 ? 0 : 1); for (let k = 0; k < 3; k++) out[i * 3 + k] = out[i * 3 + k]! * (1 - t) + (p[i * 3 + k]! + n[i * 3 + k]! * 0.002) * t; }
   if (top) hang(s.n, out, coord, at as number[], hip.y, c.loose);
+  if (c.folds) {
+    if (c.leg > 1.5) straight(s.n, out, p, coord, 2, leg, [[0.1, 1.42], [0.5, 1.24], [1, 1.1], [1.5, 1.08], [2.2, 1.1]]);
+    if (c.arm > 0.5) straight(s.n, out, p, coord, 1, arm, c.arm > 1.5 ? [[0.1, 1.16], [0.45, 1.24], [1, 1.32], [1.6, 1.36], [1.8, 1.25]] : [[0.1, 1.18], [0.5, 1.36], [1, 1.55]]);
+    relax(s, out, p, n, 5);
+  }
+  if (c.band) {
+    for (let i = 0; i < s.n; i++) {
+      if (coord[i * 4 + 1]! > 0) continue;
+      const t = 1 - THREE.MathUtils.smoothstep(coord[i * 4]! - c.low!, 0.05, 0.17);
+      if (t > 0) for (let k = 0; k < 3; k += 2) out[i * 3 + k] = out[i * 3 + k]! * (1 - 0.055 * t);
+    }
+  }
   // a collar lies on the neck, a cuff on the wrist
   for (let i = 0; i < s.n; i++) {
     const a = coord[i * 4 + 1]!, tilt = Math.max(-0.4, Math.min(0.4, (at[2]! - p[i * 3 + 2]!) / (at[1]! - at[3]!))) * 0.32;
@@ -131,7 +155,29 @@ export function cloth(kit: Kit, rest: Float32Array, c: Cut, tall: number, age: n
   }
   geo.setIndex(keep);
   const mat = fabric(c, tall, age, [c.from ?? -9, ...at.slice(1)], arm, leg, round);
-  return { geo, mat, shade: shadow(mat.userData.u) };
+  return { geo, mat, shade: shadow(mat.userData.u), hood: c.hood ? hood(out, coord, at as number[], c.neck, d.bones.indexOf("spine_03")) : undefined };
+}
+
+/** Sleeves and trouser legs are sewn as tubes: they keep their width where the limb inside is thin. */
+function straight(n: number, out: Float32Array, p: Float32Array, coord: Float32Array, k: 1 | 2, at: THREE.Vector4[], wide: [number, number][]) {
+  const o = new THREE.Vector3(), dir = new THREE.Vector3(), v = new THREE.Vector3(), b = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const c = coord[i * 4 + k]!;
+    if (c < 0.02 || c > 2.3) continue;
+    const j = c < 1 ? 0 : 1, sx = p[i * 3]! < 0 ? -1 : 1;
+    o.set(at[j]!.x, at[j]!.y, at[j]!.z);
+    dir.set(at[j + 1]!.x, at[j + 1]!.y, at[j + 1]!.z).sub(o).normalize();
+    const off = (a: Float32Array, q: THREE.Vector3) => { q.set(a[i * 3]! * sx, a[i * 3 + 1]!, a[i * 3 + 2]!).sub(o); return q.addScaledVector(dir, -q.dot(dir)); };
+    const inside = off(p, b).length(), now = off(out, v).length();
+    let w = wide[0]![1];
+    for (let q = 1; q < wide.length; q++) { const [x0, y0] = wide[q - 1]!, [x1, y1] = wide[q]!; if (c >= x0) w = y0 + (y1 - y0) * Math.min(1, (c - x0) / (x1 - x0)); }
+    const want = Math.max(inside + 0.004, w * at[0]!.w);
+    const t = THREE.MathUtils.smoothstep(c, 0.15, 0.65);
+    const f = ((want - now) * t) / Math.max(1e-4, now);
+    out[i * 3] = out[i * 3]! + v.x * f * sx;
+    out[i * 3 + 1] = out[i * 3 + 1]! + v.y * f;
+    out[i * 3 + 2] = out[i * 3 + 2]! + v.z * f;
+  }
 }
 
 /** A loose top hangs from its widest places and does not follow the body below. */
@@ -208,7 +254,7 @@ const EDGE = `
 	float ln = 9.;
 	// the neck is a tilted ring, lower at the front
 	float neckAt = uCut.x + clamp( ( uAt.z - vRest.z ) / torso, -.4, .4 ) * .32;
-	if ( vAt.y < .4 ) ln = min( ln, ( neckAt - vAt.x ) * torso );
+	ln = min( ln, ( neckAt - vAt.x + max( 0., vAt.y - .1 ) * 2. ) * torso + max( 0., abs( vRest.x ) - .17 * torso ) * .7 );
 	float armLen = .55 * torso, legLen = .7 * torso;
 	if ( vAt.y > -.5 ) ln = min( ln, ( uCut.z - vAt.y ) * armLen );
 	if ( vAt.z > -.5 ) ln = min( ln, ( uCut.w - vAt.z ) * legLen );
@@ -242,6 +288,7 @@ export function fabric(c: Cut, tall: number, _age: number, at: number[], arm: TH
     uArm: { value: arm },
     uRound: { value: round },
     uLeg: { value: leg },
+    uFold: { value: new THREE.Vector4(c.folds ?? 0, c.hood ? 1 : 0, c.sneaker ? 1 : 0, c.band ? 1 : 0) },
   };
   m.userData.u = u;
   m.onBeforeCompile = (s) => {
@@ -253,16 +300,53 @@ export function fabric(c: Cut, tall: number, _age: number, at: number[], arm: TH
       .replace(
         "#include <common>",
         `#include <common>
-varying vec4 vAt; varying vec3 vRest; varying vec3 vRestN; uniform vec4 uCut, uAt; uniform vec3 uA, uB, uRib; uniform float uPat, uSnaps, uBig; uniform sampler2D uGrain; uniform vec4 uArm[3], uLeg[3]; uniform float uRound;
+varying vec4 vAt; varying vec3 vRest; varying vec3 vRestN; uniform vec4 uCut, uAt; uniform vec3 uA, uB, uRib; uniform float uPat, uSnaps, uBig; uniform sampler2D uGrain; uniform vec4 uArm[3], uLeg[3], uFold; uniform float uRound;
 // a sleeve or a leg unrolled flat, so that a printed motif keeps its shape all the way round
 vec2 unroll( vec4 o, vec4 e, float from ) { vec3 d = normalize( e.xyz - o.xyz ), p = vec3( abs( vRest.x ), vRest.yz ) - o.xyz; float a = dot( p, d ); p -= a * d; vec3 f = normalize( vec3( 0., 0., 1. ) - d * d.z ); return vec2( atan( dot( p, cross( d, f ) ), dot( p, f ) ) * o.w, a + from ); }
+float wave( float x ) { float s = .5 + .5 * sin( x ); return s * s * ( 3. - 2. * s ); }
+// the angle round a bent limb, and the way along it in limb widths, with no jump at the joint
+vec2 around( vec4 j[3] ) {
+	vec3 a = j[0].xyz, all = j[2].xyz - a, d = normalize( all ), p = vec3( abs( vRest.x ), vRest.yz );
+	float y = dot( p - a, d ), m = dot( j[1].xyz - a, d );
+	p -= y < m ? mix( a, j[1].xyz, y / m ) : mix( j[1].xyz, j[2].xyz, ( y - m ) / ( length( all ) - m ) );
+	vec3 f = normalize( vec3( 0., 0., 1. ) - d * d.z );
+	return vec2( atan( dot( p, cross( d, f ) ), dot( p, f ) ), y / j[0].w );
+}
+// folds: rings where a limb bends or the cloth gathers above a cuff, long soft drapes on the body
+float folds() {
+	float h = 0.;
+	if ( vAt.y > .1 ) {
+		vec2 w = around( uArm );
+		float s = vRest.x > 0. ? 0. : 2.3, a = w.x + s, y = w.y;
+		float ring = wave( y * 4.6 + 1.5 * sin( a + .6 ) + .8 * sin( 2. * a + 1.9 + y * .7 ) + .9 * sin( y * 1.3 + s ) );
+		float at = .22 + .8 * exp( - pow( ( vAt.y - 1.02 ) * 3.4, 2. ) ) + .75 * smoothstep( 1.3, 1.7, vAt.y ) + .5 * exp( - pow( ( vAt.y - .3 ) * 6., 2. ) );
+		h = ring * at * ( .35 + .65 * wave( a + y * .6 + s ) ) * smoothstep( .15, .6, vAt.y );
+	} else if ( vAt.z > .05 ) {
+		vec2 w = around( uLeg );
+		float s = vRest.x > 0. ? .4 : 2.9, a = w.x + s, y = w.y;
+		float ring = wave( y * 5.4 + 1.7 * sin( a + .3 ) + .9 * sin( 2. * a + y * .5 ) + sin( y * 1.1 + s ) );
+		float at = .1 + .5 * exp( - pow( ( vAt.z - 1. ) * 4.5, 2. ) ) + .9 * smoothstep( 1.45, 1.8, vAt.z ) + .55 * exp( - pow( ( vAt.z - .12 ) * 7., 2. ) );
+		h = ring * at * ( .3 + .7 * wave( a + y * .45 + s ) ) * smoothstep( .05, .2, vAt.z );
+		h += .22 * wave( 2. * a + y * .4 ) * smoothstep( .2, .5, vAt.z );
+	} else {
+		float a = atan( vRest.x, vRest.z - uAt.z ), u = vAt.x;
+		h = .55 * wave( 5. * a + 1.6 * sin( u * 3.4 + 1. ) + .7 * sin( 2. * a ) ) * smoothstep( .85, .25, u ) * ( .4 + .6 * wave( 3. * a + u * 5. + 1. ) );
+		h += .7 * wave( u * 42. + 2.1 * sin( 2. * a + .8 ) + 1.3 * sin( 5. * a ) ) * exp( - pow( ( u - uCut.y - .15 ) * 9., 2. ) ) * uFold.w * ( .4 + .6 * wave( 4. * a + 2. ) );
+		h += .5 * wave( u * 17. - abs( a ) * 7. + sin( 3. * a ) ) * smoothstep( .5, .7, u ) * smoothstep( 1., .82, u ) * smoothstep( .5, 1.1, abs( a ) ) * smoothstep( 2.8, 2.2, abs( a ) );
+		h *= 1. - smoothstep( .72, .95, abs( vRest.x ) / uArm[0].x );
+	}
+	return h;
+}
 float clothBump, clothShade; vec4 weave( vec3 p, float k ) { vec3 w = pow( abs( normalize( vRestN ) ), vec3( 4. ) ); w /= w.x + w.y + w.z; return texture2D( uGrain, p.zy * k, 1.2 ) * w.x + texture2D( uGrain, p.xz * k, 1.2 ) * w.y + texture2D( uGrain, p.xy * k, 1.2 ) * w.z; }`,
       )
       .replace(
         "#include <map_fragment>",
         `
 ${EDGE}
-	float hemW = ( vAt.y < .3 && vAt.x > .7 ? .04 : .055 ) * torso;
+	bool collar = vAt.y < .3 && vAt.x > .7;
+	float hemW = ( collar ? .04 : .055 ) * torso;
+	bool flatHem = uFold.x > 0. && uFold.w < .5 && ! collar;
+	if ( flatHem ) hemW *= .42;
 	float hem = 1. - smoothstep( hemW * .92, hemW, ln );
 	vec3 col = uA;
 	vec2 q = vec2( vRest.x, vRest.y ) * uBig;
@@ -290,8 +374,24 @@ ${EDGE}
 	col = mix( col, uRib, hem );
 	vec4 wv = weave( vRest, 26. );
 	vec4 wide = weave( vRest, 5. );
-	float ra = atan( vRest.x, vRest.z - uAt.z ) * 70.; float ribs = hem * ( .5 + .5 * sin( ra ) ) * ( 1. - smoothstep( .6, 1.8, fwidth( ra ) ) );
-	clothBump = wv.a * .00014 + wv.b * .00018 + ribs * .0005 + ( wide.r ) * .006 - smoothstep( .0016, .0, abs( ln - hemW ) ) * .0009;
+	float ra = atan( vRest.x, vRest.z - uAt.z ) * 70.; float ribs = flatHem ? 0. : hem * ( .5 + .5 * sin( ra ) ) * ( 1. - smoothstep( .6, 1.8, fwidth( ra ) ) );
+	clothBump = wv.a * .00014 + wv.b * .00018 + ribs * .0005 + ( wide.r ) * mix( .006, .0016, step( .0001, uFold.x ) ) - smoothstep( max( .0016, fwidth( ln ) * 1.6 ), .0, abs( ln - hemW ) ) * .0009;
+	float crease = 0.;
+	if ( uFold.x > 0. ) {
+		crease = folds() * ( 1. - hem * .8 );
+		clothBump += crease * uFold.x;
+	}
+	if ( uFold.y > .5 && vRest.z > uAt.z && vAt.y < .1 ) {
+		// the front pocket, with its slanted openings
+		float px = abs( vRest.x ) / torso, py = vAt.x;
+		float side = mix( .3, .17, smoothstep( .27, .43, py ) );
+		float d = min( min( side - px, .43 - py ) , py - .13 ) * torso;
+		float soft = max( .0022, fwidth( d ) * 1.5 );
+		clothBump += smoothstep( - soft, soft, d ) * .002;
+		float open = smoothstep( .27, .29, py ) * smoothstep( .43, .42, py ) * smoothstep( .004, .0, abs( side * torso - px * torso ) );
+		col *= 1. - .35 * open;
+		clothBump -= smoothstep( .0011, 0., abs( d - .009 ) ) * .0006;
+	}
 	float snap = 0.;
 	if ( uSnaps > .5 && vRest.z > uAt.z ) {
 		float line = vRest.x;
@@ -306,6 +406,7 @@ ${EDGE}
 	col *= .9 + .16 * wv.b;
 	diffuseColor.rgb = col * ( 1. - snap * .25 );
 	clothShade = mix( .75, 1., smoothstep( 0., .004, ln ) );
+	if ( uFold.x > 0. ) clothShade *= mix( .8, 1.04, smoothstep( .0, .5, crease ) );
 	if ( ! gl_FrontFacing ) { diffuseColor.rgb *= .45; }`,
       )
       .replace(
