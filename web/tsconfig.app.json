@@ -6,6 +6,5 @@
     "types": ["vite/client", "vitest/globals", "node"],
     "strict": true, "noUnusedLocals": true, "noUnusedParameters": true, "noFallthroughCasesInSwitch": true, "noUncheckedIndexedAccess": true
   },
-  "include": ["src"],
-  "exclude": ["src/game", "src/world", "src/ui", "src/test/standin.ts"]
+  "include": ["src"]
 }

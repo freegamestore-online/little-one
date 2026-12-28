@@ -1,10 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { isNewBest } from "./result";
+import { GUIDE_LINES } from "./result";
 
-describe("isNewBest", () => {
-  it("needs a positive score above the best", () => {
-    expect(isNewBest(5, 3)).toBe(true);
-    expect(isNewBest(3, 3)).toBe(false);
-    expect(isNewBest(0, 0)).toBe(false);
-  });
+test("every guide line is short enough to read aloud", () => {
+  for (const line of GUIDE_LINES) expect(line.length, line).toBeLessThan(220);
 });

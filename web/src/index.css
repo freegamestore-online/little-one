@@ -1,10 +1,12 @@
 @import "tailwindcss";
 @import "@freegamestore/games/theme.css";
 
-/* Tailwind scans the games SDK build for its class names (@freegamestore/games). */
+/* Tailwind scans the games SDK build for its class names. */
+@source not "../dist-tryout";
+@source not "../dist";
+@source not "../public";
 @source "../node_modules/@freegamestore/games/dist";
 
-/* Token utilities: bg-panel, text-ink, text-muted, border-line, text-accent, text-danger, … */
 @theme inline {
   --color-paper: var(--paper);
   --color-panel: var(--panel);
@@ -15,58 +17,65 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
-  --font-display: "Fraunces", serif;
+  --font-display: "Fraunces", "Manrope", system-ui, sans-serif;
 }
 
-/* Fonts loaded via <link> in index.html (Manrope + Fraunces from Google Fonts) */
-
 :root {
-  /* Neutrals */
-  --paper: #ffffff;
-  --bg: #ffffff;
-  --ink: #1a1a1a;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --line-strong: #d1d5db;
-  --panel: #f9fafb;
-
-  /* Status */
-  --success: #16a34a;
-  --warning: #d97706;
-  --danger: #dc2626;
-
-  /* Accent */
-  --accent: #2563eb;
-
-  /* Fonts */
+  color-scheme: light dark;
+  --bg: #fbf7f1;
+  --paper: #fbf7f1;
+  --panel: #f1eae0;
+  --ink: #2b2a33;
+  --muted: #66636e;
+  --line: #ded4c6;
+  --line-strong: #c4b8a6;
+  --success: #3d8a63;
+  --warning: #cf8418;
+  --danger: #bd3a35;
+  --accent: #35617a;
+  --accent-soft: #dfeaf0;
+  --radius: 1.25rem;
   font-family: "Manrope", system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #0f0f0f;
-  --bg: #0f0f0f;
-    --ink: #f5f5f5;
-    --muted: #9ca3af;
-    --line: #2d2d2d;
-    --line-strong: #404040;
-    --panel: #1a1a1a;
-
-    --success: #22c55e;
-    --warning: #fbbf24;
-    --danger: #ef4444;
+    --bg: #17181d;
+    --paper: #17181d;
+    --panel: #23252c;
+    --ink: #f1eee9;
+    --muted: #aeabb5;
+    --line: #383a44;
+    --line-strong: #50535f;
+    --success: #64bd90;
+    --warning: #efb04e;
+    --danger: #f0807a;
+    --accent: #93c4dc;
+    --accent-soft: #20333e;
   }
 }
 
-html { height: 100%; overflow: hidden; }
+html {
+  height: 100%;
+  overflow: hidden;
+}
 
 body {
   margin: 0;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--paper);
   color: var(--ink);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-x pan-y;
 }
 
-#root { height: 100%; overflow: hidden; }
+#root {
+  height: 100%;
+  overflow: hidden;
+}
 
 /* Mobile app frame: keep browser zoom and page overflow out of app gestures. */
 @layer base {
