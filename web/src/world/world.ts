@@ -212,10 +212,15 @@ export class World {
     const want = Math.max(H * 0.45, size * 0.86 + H * 0.02) * (at.near ?? 1) * (this.close < 0.8 ? this.close * 1.6 : this.close) * this.orbit.zoom;
     const fh = 1 - clear.top - clear.bottom, fw = 1 - clear.left - clear.right;
     const tan = Math.tan((camera.fov * Math.PI) / 360);
-    const need = want / 2 / Math.min(tan * fh, tan * camera.aspect * fw * 1.12);
+    let need = want / 2 / Math.min(tan * fh, tan * camera.aspect * fw * 1.12);
     const yaw = at.turn + at.yaw + this.orbit.x, pitch = Math.max(0.03, Math.min(1.35, at.pitch + this.orbit.y));
     const k = this.fresh ? 1 : 1 - Math.exp(-dt * 3.2);
     c.y += (at.lift ?? 0) * H;
+    // never cut off the head: on wide screens step back until it fits, with room for the hair
+    const up = new THREE.Vector3(-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), -Math.cos(yaw) * Math.sin(pitch));
+    const near = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    top.sub(c);
+    if (this.orbit.zoom >= 1) need = Math.max(need, (top.dot(up) + H * 0.05) / (tan * fh) + top.dot(near));
     this.aim.lerp(c, k);
     this.dist += (need - this.dist) * k;
     this.yaw += (yaw - this.yaw) * (this.fresh ? 1 : 1 - Math.exp(-dt * 9));

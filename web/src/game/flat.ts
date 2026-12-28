@@ -1,6 +1,10 @@
 import type { Mood } from "../world/actor";
 import type { Scene } from "./scene";
 import type { Stage } from "./game";
+import { ageOf, type Kid } from "./sim";
+
+/** The first real smile comes at about two months, the first laugh at about four. */
+export const able = (m: Mood, age: number): Mood => (age < 0.1 && (m === "smile" || m === "laugh") ? "calm" : age < 0.3 && m === "laugh" ? "smile" : m);
 
 /** What the game needs from its picture. */
 export type Show = Stage & Pick<Scene, "finger" | "on" | "auto" | "voice" | "photo" | "update">;
@@ -19,10 +23,11 @@ export class Flat implements Show {
   photo = null;
   looks = LOOKS.calm;
   constructor(private tell: () => void) {}
-  body() {}
+  age = 0;
+  body(k: Kid) { this.age = ageOf(k); }
   go() {}
   has() { return true; }
-  feel(m: Mood) { if (LOOKS[m] !== this.looks) { this.looks = LOOKS[m]; this.tell(); } }
+  feel(m: Mood) { const l = LOOKS[able(m, this.age)]; if (l !== this.looks) { this.looks = l; this.tell(); } }
   light() {} near() {} sets() {} poke() {} tool() {} fill() {} gesture() {} marks() {} walk() {}
   snap() { return undefined; }
   update() { this.on = !!this.finger; }

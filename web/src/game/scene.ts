@@ -10,6 +10,7 @@ import { hairOf, wear, type Outfit } from "../world/wear";
 import type { World } from "../world/world";
 import type { Drag, PropName, SetName } from "./acts";
 import { roomOf } from "./ages";
+import { able } from "./flat";
 import type { Stage } from "./game";
 import { ageOf, rng, type Kid } from "./sim";
 
@@ -56,8 +57,9 @@ export class Scene implements Stage {
 
   constructor(public w: World) {}
 
+  private age = 1;
   body(k: Kid, o: Outfit) {
-    const a = ageOf(k);
+    const a = (this.age = ageOf(k));
     const p = this.place ?? { spot: "nest" as SpotName, pose: "held" as PoseName };
     const room = roomOf(a);
     const spot: SpotName = room === "baby" ? (["bed", "desk", "chairside", "meal"].includes(p.spot) ? "nest" : p.spot) : ["cot", "table", "nest", "high"].includes(p.spot) ? "stand" : p.spot;
@@ -75,7 +77,7 @@ export class Scene implements Stage {
     this.w.go(spot, pose, now);
     this.cover();
   }
-  feel(m: Mood, energy: number) { this.w.mood(m, energy); }
+  feel(m: Mood, energy: number) { this.w.mood(able(m, this.age), energy); }
   light(hour: number, dim: number) { this.w.hour = hour % 24; this.w.dim += (dim - this.w.dim) * (Math.abs(dim - this.w.dim) > 0.3 ? 1 : 0.4); }
   near(k: number) { this.w.close = k; }
   walk(on: boolean) { if (this.w.actor) this.w.actor.walk = on ? 1 : 0; }
@@ -320,7 +322,7 @@ export class Scene implements Stage {
         if (this.on && this.to === "body") want.y = Math.max(want.y, goal.y);
       } else {
         this.on = false;
-        w.under(0.78, 1 - w.clear.bottom - 0.16, goal, want);
+        w.under((1 - w.clear.right) * 0.78, 1 - w.clear.bottom - 0.16, goal, want);
         want.y += Math.sin(this.t * 2) * 0.004;
       }
       const back = this.to === "mouth" && !this.on ? a.child.size.height * 0.06 : 0;
