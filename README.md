@@ -1,14 +1,12 @@
-# template-game-3d
+# Little One
 
-## Mobile viewport defaults
+Look after one invented child from the first week to eighteen, in 3D. Feed, change, bathe, comfort, play and talk; the child grows a step each morning, and how they turn out follows the care they get.
 
-The app starts at device width with page zoom restricted by the viewport meta tag
-and `touch-action: pan-x pan-y` in `web/src/index.css`. The root clips horizontal
-page overflow; vertical scrolling and explicit inner scrollers remain available.
-Keep layouts responsive at 320px and put wide tables/carousels in their own scroll
-containers. Maps and game canvases can handle their own gestures.
+Play at https://little-one.freegamestore.online
 
-These defaults also apply when launched from the home screen. Browser or accessibility
-settings can override zoom restrictions. FGS compliance requires the viewport zoom
-restriction; provide game-level zoom controls for maps or images instead of removing
-it. Keep the app's text-size controls available.
+- `web/src/world` draws the child, the clothes and the rooms with three.js.
+- `web/src/game` holds the ages, needs, activities, talks and care guides.
+- `web/src/ui` holds the screens.
+- `web/scripts/make-body.mjs` makes `public/body.bin` at build time, from the CC0 MakeHuman body.
+
+Free and MIT-licensed. Progress stays on the player's device.
