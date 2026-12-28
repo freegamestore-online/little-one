@@ -137,8 +137,8 @@ float blob( vec3 p, vec3 c, vec3 r ) { vec3 d = ( p - c ) / r; return exp( - dot
 	sk = mix( sk, mix( sk, vec3( .93, .72, .68 ), .35 ) * 1.04, nails );
 	// hair just under or just out of the skin
 	float scalp = smoothstep( .1, mix( .9, .4, step( .9, uFuzz ) ), vMk2.w );
-	sk = mix( sk, uHair * ( 1. - .5 * uTeen ), scalp * uFuzz * ( mix( .72, .9, step( .9, uFuzz ) ) + .5 * ( g3.b - .5 ) ) );
-	sk = mix( sk, uHair * .5, scalp * uTeen * step( .8, uFuzz ) * .92 );
+	sk = mix( sk, uHair * ( 1. - .5 * uTeen ), scalp * uFuzz * ( mix( .72, .9, step( .9, uFuzz ) ) + .5 * ( g3.b - .5 ) ) * mix( 1., smoothstep( .2, .8, vMk2.w ), uTeen ) );
+	sk = mix( sk, uHair * .5, smoothstep( .3, .85, vMk2.w ) * uTeen * step( .8, uFuzz ) * .92 );
 	float muck = smoothstep( 1.05 - uDirt, 1.35 - uDirt, g1.r * .7 + g2.r * .5 );
 	muck *= 1. - .72 * uTeen; // the older they are, the less of it stays on the face
 	sk = mix( sk, vec3( .16, .1, .06 ), muck * .5 );

@@ -34,7 +34,7 @@ const FACES: Record<Mood, Face> = {
 /** A steady, random-feeling wander. */
 const drift = (t: number, s: number) => Math.sin(t * 0.73 + s * 1.7) * 0.5 + Math.sin(t * 1.31 + s * 4.1) * 0.3 + Math.sin(t * 2.3 + s * 9.7) * 0.2;
 
-const SEATED = new Set<PoseName>(["chair", "desk", "phone"]);
+const SEATED = new Set<PoseName>(["chair", "desk", "phone", "guitar"]);
 const ONFLOOR = new Set<PoseName>(["sit", "floor", "book"]);
 
 /** One child, alive: breathing, blinking, looking about, and moving between poses. */
@@ -298,6 +298,14 @@ export class Actor {
         if (want["browOuterUp" + s]) want["browOuterUp" + s]! *= 1 - 0.6 * old;
       }
       if (want.browInnerUp) want.browInnerUp *= 1 - 0.45 * old;
+      if (m === "calm" || m === "talk") {
+        // an easy face is never quite still or even: a slight smile that comes and goes, more on one side
+        const k = old * (0.13 + 0.07 * Math.sin(t * 0.37) + 0.04 * Math.sin(t * 0.91 + 1));
+        want.mouthSmileLeft = (want.mouthSmileLeft ?? 0) + k * 1.3; want.mouthSmileRight = (want.mouthSmileRight ?? 0) + k * 0.8;
+        want.mouthDimpleLeft = 0.16 * old;
+        for (const s of ["Left", "Right"]) { want["cheekSquint" + s] = (want["cheekSquint" + s] ?? 0) + 0.12 * old; want["eyeSquint" + s] = 0.16 * old; }
+        want.browOuterUpRight = (want.browOuterUpRight ?? 0) + 0.08 * old * (1 + Math.sin(t * 0.23));
+      }
     }
     this.blinkAt -= dt;
     if (this.blinkAt < 0 && !asleep) {

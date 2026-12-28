@@ -40,7 +40,7 @@ export const LIMB = { L: 12, R: 25, l: 38, r: 51 } as const;
 interface Chain {
   up: THREE.Bone; low: THREE.Bone; end: THREE.Bone; toe?: THREE.Bone; collar?: THREE.Bone;
   u0: THREE.Vector3; l0: THREE.Vector3; h0: THREE.Vector3; e0: THREE.Vector3; n0: THREE.Vector3;
-  fingers: { bone: THREE.Bone; axis: THREE.Vector3; k: number; more: number }[];
+  fingers: { bone: THREE.Bone; axis: THREE.Vector3; k: number; more: number; in?: THREE.Quaternion }[];
   pole: THREE.Vector3;
   B0u: THREE.Matrix4; B0l: THREE.Matrix4; B0e: THREE.Matrix4;
 }
@@ -91,7 +91,7 @@ export class Rig {
           const p = pos(`thumb_0${j}_${s}`);
           const dir = j < 3 ? pos(`thumb_0${j + 1}_${s}`).sub(p).normalize() : e0;
           const to = n0.clone().multiplyScalar(0.7).addScaledVector(across, -0.7);
-          fingers.push({ bone: b[`thumb_0${j}_${s}`]!, axis: dir.clone().cross(to).normalize(), k: j === 1 ? 0.35 : 0.6, more: 0.3 });
+          fingers.push({ bone: b[`thumb_0${j}_${s}`]!, axis: dir.clone().cross(to).normalize(), k: j === 1 ? 0.35 : 0.6, more: 0.3, in: j < 3 ? new THREE.Quaternion().setFromAxisAngle(dir.clone().cross(e0).normalize(), j === 1 ? 0.42 : 0.16) : undefined });
         }
       } else n0 = new THREE.Vector3(0, 1, 0);
       n0.addScaledVector(e0, -n0.dot(e0)).normalize();
@@ -116,6 +116,7 @@ export class Rig {
     b.neck_01!.quaternion.setFromEuler(e.set(p[9]! * 0.4, p[10]! * 0.4, -p[11]! * 0.4, "YXZ"));
     b.head!.quaternion.setFromEuler(e.set(p[9]! * 0.6, p[10]! * 0.6, -p[11]! * 0.6, "YXZ"));
     for (const k of ["L", "R", "l", "r"] as const) this.limb(this.chains[k], p, LIMB[k]);
+    this.child.crease();
   }
 
   private limb(c: Chain, p: Float32Array, o: number) {
@@ -155,6 +156,9 @@ export class Rig {
     const curl = p[o + 12]!;
     // a hand at rest curls more towards the little finger
     for (const f of c.fingers) f.bone.quaternion.setFromAxisAngle(f.axis, (curl + f.more * (1 - Math.min(1, Math.abs(curl)))) * f.k);
+    // and an older child's thumb lies along the hand unless it holds something
+    const rest = Math.max(0, Math.min(1, (this.child.age - 9) / 2)) * (1 - THREE.MathUtils.smoothstep(curl, 0.45, 0.65));
+    if (rest) for (const f of c.fingers) if (f.in) f.bone.quaternion.premultiply(this.q.identity().slerp(f.in, rest));
   }
 
   /** Where a bone is, in the world. */

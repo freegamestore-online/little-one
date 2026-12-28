@@ -6,6 +6,7 @@ import { skin, tone, type U } from "./skin";
 import "./tune";
 import { ball, eye } from "./eyes";
 import { cloth, coords, type Cut } from "./cloth";
+import type { Draped } from "./drape";
 import { Brows, grow, type Cut2 } from "./hair";
 
 export type V3 = [number, number, number];
@@ -29,6 +30,7 @@ export interface Kit {
   live: Uint32Array; // smooth points that move with the face
   liveTris: number;
   liveDraw: number;
+  draped?: Draped[]; // teenagers' clothes with their folds, when those have come
   units: { name: string; i: Uint16Array; d: Int16Array }[];
   lids: { up: number[]; low: number[] }[]; // left, right
 }
@@ -427,11 +429,19 @@ export class Child {
     const { coord } = (this.where ??= coords(this.kit, this.rest, s, run(s, this.rest)));
     const inside = (r: number) => {
       const i = s.of[r]! * 4, u = coord[i]!, a = coord[i + 1]!, l = coord[i + 2]!;
-      return cuts.some((c) => (a > -0.5 ? !c.from && a < c.arm - 0.3 : l > -0.5 ? l < c.leg - 0.3 && c.leg > 0.2 && l > (c.from ?? -9) + 0.2 : !c.from && u < c.neck - 0.24 && u > (c.low ?? -9) + 0.05));
+      return cuts.some((c) => (a > -0.5 ? !c.from && a < c.arm - 0.3 : l > -0.5 ? l < c.leg - 0.3 && c.leg > 0.2 && l > (c.from ?? -9) + 0.2 : !c.from && u < c.neck - (this.age < 11 ? 0.24 : 0.15) && u > (c.low ?? -9) + 0.05));
     };
     const keep: number[] = [];
     for (let t = 0; t < s.index.length; t += 3) if (!(inside(s.index[t]!) && inside(s.index[t + 1]!) && inside(s.index[t + 2]!))) keep.push(s.index[t]!, s.index[t + 1]!, s.index[t + 2]!);
     this.body.geometry.setIndex(keep);
+  }
+
+  /** Sleeves and trouser legs crease where a limb is bent. */
+  crease() {
+    if (this.age < 11) return;
+    const S = THREE.MathUtils.smoothstep, bend = (b: string) => 2 * Math.acos(Math.min(1, Math.abs(this.bones[b]!.quaternion.w)));
+    const [a, b, c, e] = [S(bend("lowerarm_l"), 0.45, 0.68), S(bend("lowerarm_r"), 0.45, 0.68), S(bend("thigh_l"), 0.2, 1.15), S(bend("thigh_r"), 0.2, 1.15)];
+    for (const m of this.clothes) (m.material as THREE.Material).userData.u?.uSit?.value.set(a, b, c, e);
   }
 
   /** Works out how far the lids must travel to close, since a baby's eyes are larger for the face. */
