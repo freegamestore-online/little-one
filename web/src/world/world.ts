@@ -4,9 +4,11 @@ import { Child, type Kit, type Look } from "./child";
 import type { Cut } from "./cloth";
 import type { Cut2 } from "./hair";
 import { bathroom, bedroom, clinic, garden, kitchen, type Place, type Room, type Spot, type SpotName, type Stage } from "./house";
+import { BODY, FELT as BALLS } from "./mats";
+import { cradle } from "./nest";
 import type { PoseName } from "./poses";
 
-const PLACE: Record<SpotName, Place> = { cot: "bedroom", table: "bedroom", rug: "bedroom", nest: "bedroom", stand: "bedroom", bed: "bedroom", desk: "bedroom", chairside: "bedroom", high: "kitchen", meal: "kitchen", tub: "bathroom", basin: "bathroom", lawn: "garden", swing: "garden", couch: "clinic" };
+const PLACE: Record<SpotName, Place> = { cot: "bedroom", table: "bedroom", rug: "bedroom", nest: "bedroom", stand: "bedroom", bed: "bedroom", desk: "bedroom", chairside: "bedroom", high: "kitchen", meal: "kitchen", tub: "bathroom", basin: "bathroom", lawn: "garden", swing: "garden", lap: "bedroom", exam: "clinic", couch: "clinic" };
 const FELT = ["head", "neck_01", "spine_03", "spine_01", "pelvis", "hand_l", "hand_r", "lowerarm_l", "lowerarm_r", "calf_l", "calf_r", "foot_l", "foot_r", "thigh_l", "thigh_r"] as const;
 const GIRTH = [0.115, 0.05, 0.085, 0.08, 0.085, 0.024, 0.024, 0.024, 0.024, 0.03, 0.03, 0.026, 0.026, 0.045, 0.045];
 
@@ -133,19 +135,49 @@ export class World {
     this.spot = s;
     this.props.clear();
     this.covers.clear();
-    const at = r.spots[s]!;
     const a = this.actor!;
-    a.root.position.set(...at.at);
-    if (s === "couch" && pose === "chair") { const b = a.child.bones; a.root.position.z = 0.37 - Math.abs(b.calf_l!.getWorldPosition(new THREE.Vector3()).distanceTo(b.thigh_l!.getWorldPosition(new THREE.Vector3()))) * 0.86; }
+    // a small baby lies for the doctor, and a toddler sits in the armchair without the cushion
+    const real: SpotName = s === "couch" && pose === "held" ? "exam" : s === "nest" && pose === "held" && a.child.age >= 1.1 ? "lap" : s;
+    if (real === "exam") pose = "backCalm";
+    if (real === "lap") pose = "chair";
+    let at = r.spots[real]!, seat = at.seat;
+    const stool = r.named.stool;
+    if (seat && stool) {
+      // the stool is set to the length of the leg, but high enough for the desk, and the table's chair only comes down for long legs
+      const full = stool.userData.top as number, leg = a.child.size.height * 0.262;
+      const top = s === "meal" ? (leg < 0.4 ? full : Math.min(full, leg)) : Math.min(full, Math.max(leg, s === "desk" ? full * 0.86 : 0.22));
+      stool.scale.y = top / full;
+      at = { ...at, at: [at.at[0], top, at.at[2]] };
+      seat = { ...seat, floor: top, board: seat.board && seat.board + full - top };
+    }
+    this.at = at;
     a.root.rotation.set(0, at.turn, 0);
-    a.pose(pose, now || this.fresh);
+    a.root.position.set(...at.at);
+    const sat = a.pose(pose, now || this.fresh, seat);
+    if (sat) {
+      a.root.position.add(new THREE.Vector3(0, 0, sat.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), at.turn));
+      if (s === "high") r.named.high!.userData.fit(sat.front, sat.sole);
+    }
+    const nest = r.named.nest;
+    if (nest) {
+      nest.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      nest.clear();
+      if (real === "nest") {
+        const lift = a.settle();
+        nest.position.set(...at.at);
+        nest.rotation.y = at.turn;
+        nest.add(cradle(a.child, lift, 0.44 - at.at[1], (r.named.knit as THREE.Mesh).material as THREE.Material, (r.named.piping as THREE.Mesh).material as THREE.Material));
+      }
+      nest.visible = real === "nest";
+    }
     this.orbit.x = this.orbit.y = 0;
     this.orbit.zoom = 1;
     this.close = 1;
     if (r.named.foam) r.named.foam.visible = r.named.water!.visible = true;
   }
 
-  get here(): Spot { return this.room.spots[this.spot]!; }
+  private at!: Spot;
+  get here(): Spot { return this.at; }
 
   /** A soft sky and a warm room to be reflected in skin and eyes. */
   private env(name: string) {
@@ -261,13 +293,20 @@ export class World {
       if (n === "head") v.add(new THREE.Vector3(0, H * 0.06, 0).applyQuaternion(a.child.bones.head!.getWorldQuaternion(new THREE.Quaternion())));
       B[i]!.set(v.x, v.y, v.z, GIRTH[i]! * H * (i === 0 ? 1 / 1.7 * big : 1) * (i ? 1 : 1));
     });
+    // the same for the furniture, which has its own shading, with the thighs filled in
+    const near = BODY.uBody.value, b = a.child.bones, u = new THREE.Vector3();
+    for (let i = 0; i < FELT.length; i++) near[i]!.copy(B[i]!);
+    near[0]!.w = H * GIRTH[0]! * 0.62 * big;
+    ["l", "r"].forEach((k, i) => { b[`thigh_${k}`]!.getWorldPosition(v).lerp(b[`calf_${k}`]!.getWorldPosition(u), 0.5); near[FELT.length + i]!.set(v.x, v.y, v.z, H * 0.05); });
+    b.spine_02!.getWorldPosition(v);
+    near[BALLS - 1]!.set(v.x, v.y, v.z, H * 0.08);
     const s = this.here.at;
     this.ao.position.set(this.aim.x, s[1] + 0.0025, this.aim.z);
     const wide = this.spot === "cot" ? [0.66, 1.2] : this.spot === "table" ? [0.4, 0.72] : [H * 2, H * 2];
     if (this.spot === "cot") this.ao.position.set(-1.28, s[1] + 0.001, -0.85);
     if (this.spot === "table") this.ao.position.set(0.55, s[1] + 0.001, -1.36);
     this.ao.scale.set(wide[0]!, 1, wide[1]!);
-    this.ao.visible = !["tub", "high", "meal", "desk", "chairside", "nest"].includes(this.spot);
+    this.ao.visible = !["tub", "high", "meal", "desk", "chairside", "nest", "couch"].includes(this.spot);
   }
 
   update(dt: number) {

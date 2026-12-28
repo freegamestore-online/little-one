@@ -31,7 +31,12 @@ const CODE: Record<Kind, string> = {
 };
 const ROUGH: Record<Kind, number> = { wood: 0.55, paint: 0.5, plaster: 0.95, cloth: 0.95, knit: 1, tile: 0.18, boards: 0.42, rug: 1, gloss: 0.15, matt: 0.75, metal: 0.3, grass: 0.95, hedge: 0.9, bark: 1, marble: 0.2, fur: 1 };
 
-export interface MatOpts { rough?: number; scale?: number; sheen?: number; side?: THREE.Side; glow?: string; pattern?: string; color2?: string }
+export interface MatOpts { rough?: number; scale?: number; sheen?: number; side?: THREE.Side; glow?: string; pattern?: string; color2?: string; felt?: boolean }
+
+/** The child as a few balls, so that seats, cushions and trays darken where the body is close to them. */
+export const FELT = 18;
+export const BODY = { uBody: { value: Array.from({ length: FELT }, () => new THREE.Vector4(0, -9, 0, 0)) } };
+const NEAR = `{ vec3 wn = normalize( inverseTransformDirection( normal, viewMatrix ) ); float o = 1.; for ( int i = 0; i < ${FELT}; i ++ ) { vec3 d = uBody[ i ].xyz - vWP; float l2 = dot( d, d ), r = uBody[ i ].w; float c = .25 + .75 * dot( d, wn ) / sqrt( l2 ); o *= 1. - .82 * clamp( c * r * r / l2, 0., 1. ); }\n reflectedLight.indirectDiffuse *= vec3( pow( o, .85 ), o, pow( o, 1.05 ) ); reflectedLight.directDiffuse *= mix( 1., o, .75 ); reflectedLight.indirectSpecular *= o; sheenSpecularIndirect *= o; }`;
 
 export function mat(kind: Kind, color: string, o: MatOpts = {}): THREE.MeshPhysicalMaterial {
   const m = new THREE.MeshPhysicalMaterial({ color, roughness: o.rough ?? ROUGH[kind], metalness: kind === "metal" ? 0.9 : 0, side: o.side ?? THREE.FrontSide });
@@ -43,9 +48,14 @@ export function mat(kind: Kind, color: string, o: MatOpts = {}): THREE.MeshPhysi
   }
   if (kind === "gloss" || kind === "tile") m.clearcoat = 0.4;
   const u = { uGrain: { value: grain() }, uScale: { value: o.scale ?? 0.15 }, uB: { value: new THREE.Color(o.color2 ?? color) } };
-  m.customProgramCacheKey = () => kind + (o.pattern ?? "");
+  m.customProgramCacheKey = () => kind + (o.pattern ?? "") + (o.felt ? "felt" : "");
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
+    if (o.felt) {
+      s.uniforms.uBody = BODY.uBody;
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP;").replace("#include <project_vertex>", "#include <project_vertex>\nvWP = ( modelMatrix * vec4( transformed, 1. ) ).xyz;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vWP; uniform vec4 uBody[ ${FELT} ];`).replace("#include <aomap_fragment>", m.sheen > 0 ? NEAR : NEAR.replace("sheenSpecularIndirect *= o;", ""));
+    }
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vO, vON;").replace("#include <uv_vertex>", "vO = position; vON = normal;");
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>

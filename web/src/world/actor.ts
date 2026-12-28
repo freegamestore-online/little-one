@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Child, Face } from "./child";
 import { LIMB, Rig, SIZE, Spring, flat } from "./pose";
+import { level, sit, type Sat, type Seat } from "./seat";
 import { OLDER, POSES, type PoseName } from "./poses";
 
 export type Mood = "calm" | "smile" | "laugh" | "fuss" | "cry" | "sad" | "angry" | "sleepy" | "sleep" | "wonder" | "suck" | "eat" | "talk" | "proud" | "ill" | "yuck" | "bored";
@@ -34,6 +35,7 @@ const FACES: Record<Mood, Face> = {
 const drift = (t: number, s: number) => Math.sin(t * 0.73 + s * 1.7) * 0.5 + Math.sin(t * 1.31 + s * 4.1) * 0.3 + Math.sin(t * 2.3 + s * 9.7) * 0.2;
 
 const SEATED = new Set<PoseName>(["chair", "desk", "phone"]);
+const ONFLOOR = new Set<PoseName>(["sit", "floor", "book"]);
 
 /** One child, alive: breathing, blinking, looking about, and moving between poses. */
 export class Actor {
@@ -91,13 +93,29 @@ export class Actor {
     }
   }
 
-  pose(n: PoseName, now = false) {
+  /** The height at which a sitting body rests, once a seat is known. */
+  private rest = NaN;
+  pose(n: PoseName, now = false, seat?: Seat): Sat | undefined {
     this.poseName = n;
     this.to = flat(((this.child.age >= 10 && OLDER[n]) || POSES[n])());
+    let sat: Sat | undefined;
+    this.rest = NaN;
+    if (seat && SEATED.has(n)) {
+      this.child.root.position.y = 0;
+      sat = sit(this.child, this.rig, this.to, seat);
+      this.rest = sat.y;
+      this.rig.set(this.body.x);
+    }
+    if (ONFLOOR.has(n)) {
+      this.child.root.position.y = 0;
+      level(this.child, this.rig, this.to);
+      this.rig.set(this.body.x);
+    }
     if (now) {
       this.body.jump(this.to);
       this.lift = NaN;
     }
+    return sat;
   }
   gesture(name: "wave" | "clap" | "jump" | "stretch" | "startle" | "nod" | "shake" | "hug" | "yawn" | "cough" | "point", len = 2) {
     if (name === "startle") this.jolt = 1;
@@ -236,6 +254,16 @@ export class Actor {
     this.gy += (ey - this.gy) * fast;
   }
 
+  /** Puts the body in its pose at once, and says how high it rests. */
+  settle() {
+    this.child.root.position.y = 0;
+    this.rig.set(this.to);
+    this.lift = NaN;
+    this.ground(0);
+    const l = this.lift;
+    this.child.root.position.y = 0;
+    return l;
+  }
   /** Rests the body on the surface at y = 0 of its root. */
   private ground(dt: number) {
     const c = this.child, d = c.kit.d;
@@ -253,7 +281,7 @@ export class Actor {
       if (a.y < low) low = a.y;
     }
     const jump = this.gestures.some((g) => g.name === "jump") ? Math.max(0, this.body.x[1]! - this.to[1]!) * c.size.height : 0;
-    const want = -low + (seat ? 0.004 : 0.002) + jump;
+    const want = seat && !Number.isNaN(this.rest) ? this.rest : -low + (seat ? 0.004 : 0.002) + jump;
     this.lift = Number.isNaN(this.lift) ? want : this.lift + (want - this.lift) * Math.min(1, dt * 25);
     c.root.position.y = this.lift;
     c.root.updateMatrixWorld(true);

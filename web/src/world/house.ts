@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { mat, shade } from "./mats";
 import { ball, box, flat, group, lathe, put, ring, rod, soft, tube, turned, type P3 } from "./build";
+import { highchair } from "./highchair";
+import type { Seat } from "./seat";
 import * as things from "./things";
 
 /** Somewhere the child can be, and how to look at them there. */
@@ -11,9 +13,10 @@ export interface Spot {
   pitch: number;
   near?: number; // closer than 1, or further away
   lift?: number; // look this much higher, in child heights
+  seat?: Seat;
 }
 export type Place = "bedroom" | "kitchen" | "bathroom" | "garden" | "clinic";
-export type SpotName = "cot" | "table" | "rug" | "nest" | "stand" | "bed" | "desk" | "chairside" | "high" | "meal" | "tub" | "basin" | "lawn" | "swing" | "couch";
+export type SpotName = "cot" | "table" | "rug" | "nest" | "stand" | "bed" | "desk" | "chairside" | "high" | "meal" | "tub" | "basin" | "lawn" | "swing" | "couch" | "lap" | "exam";
 
 export interface Room { group: THREE.Group; spots: Partial<Record<SpotName, Spot>>; named: Record<string, THREE.Object3D> }
 
@@ -135,7 +138,7 @@ export function bedroom(stage: Stage, accent: string): Room {
   const g = new THREE.Group();
   const named: Room["named"] = {};
   const spots: Room["spots"] = {};
-  const oak = mat("wood", W.oak), white = mat("paint", W.white), sheet = mat("cloth", "#f3f0ea"), acc = mat("cloth", accent);
+  const oak = mat("wood", W.oak), white = mat("paint", W.white), sheet = mat("cloth", "#f3f0ea");
   const s = shell({ wall: stage === "teen" ? "#c9cfd3" : stage === "child" ? "#d3dcd9" : W.wall, floor: mat("boards", W.floor) });
   g.add(s);
   Object.assign(g.userData, s.userData);
@@ -150,20 +153,20 @@ export function bedroom(stage: Stage, accent: string): Room {
 
   // armchair, for cuddles and feeds
   const chair = new THREE.Group();
-  const ch = mat("cloth", stage === "teen" ? W.navy : W.sage);
+  const ch = mat("cloth", stage === "teen" ? W.navy : W.sage, { felt: true });
   chair.add(soft(0.72, 0.2, 0.68, ch, [0, 0.34, 0.02], 0.12), soft(0.78, 0.72, 0.2, ch, [0, 0.66, -0.34], 0.1, [-0.16, 0, 0]), soft(0.16, 0.36, 0.7, ch, [-0.42, 0.44, 0], 0.1), soft(0.16, 0.36, 0.7, ch, [0.42, 0.44, 0], 0.1), box(0.86, 0.14, 0.7, ch, [0, 0.21, 0], 0.03));
   for (const [x, z] of [[-0.36, 0.28], [0.36, 0.28], [-0.36, -0.28], [0.36, -0.28]] as const) chair.add(rod(0.014, 0.15, oak, [x, 0.075, z], [0, 0, 0], 0.022));
   put(chair, [1.55, 0, -0.55], [0, -0.45, 0]);
   g.add(chair, put(shade(0.8, 0.7, 0.5), [1.55, 0.004, -0.55], [0, -0.45, 0]));
   if (stage === "baby") {
-    // a feeding cushion with a dip in it
-    const nest = new THREE.Group();
-    const knit = mat("knit", "#efe6d8");
-    nest.add(soft(0.5, 0.13, 0.62, knit, [0, 0.035, 0.02], 0.02));
-    nest.add(ring(0.235, 0.075, mat("cloth", accent), [0, 0.1, -0.05], [-Math.PI / 2 + 0.12, 0, -0.14 * Math.PI], Math.PI * 1.28));
-    put(nest, [1.55, 0.44, -0.5], [0, -0.45, 0]);
-    g.add(nest);
-    named.nest = nest;
+    // where the feeding cushion goes, which is shaped round the baby
+    named.nest = new THREE.Group();
+    g.add(named.nest);
+    named.knit = new THREE.Mesh(undefined, mat("knit", "#efe6d8", { felt: true }));
+    ((named.knit as THREE.Mesh).material as THREE.Material).vertexColors = true;
+    named.piping = new THREE.Mesh(undefined, mat("cloth", accent));
+    // from about one they sit in the chair itself
+    spots.lap = { at: [1.55, 0.448, -0.55], turn: -0.45, yaw: 0.3, pitch: 0.42, near: 1, seat: { front: 0.36, back: { z: -0.2, tilt: 0.2, lean: true }, floor: 0.448, deep: true } };
     spots.nest = { at: [1.555, 0.545, -0.52], turn: -0.45, yaw: 0.02, pitch: 0.78, near: 0.92 };
   } else spots.nest = { at: [1.5, 0.46, -0.46], turn: -0.45, yaw: 0.3, pitch: 0.18 };
 
@@ -248,12 +251,15 @@ export function bedroom(stage: Stage, accent: string): Room {
     else desk.add(put(things.pencils(), [-0.36, top + 0.015, -0.14]), box(0.21, 0.002, 0.29, mat("matt", "#fdfcf8", { pattern: "vec2 k = p.xz * 9.; col = mix( col, vec3( .9, .45, .3 ), smoothstep( .32, .3, length( k - vec2( .1, .4 ) ) ) ); col = mix( col, vec3( .35, .6, .4 ), step( .75 + .15 * sin( k.x * 6. ), k.y ) );" }), [-0.06, top + 0.017, 0.06], 0.001));
     put(desk, [0.62, 0, -1.6]);
     g.add(desk, put(shade(1.05, 0.5, 0.45), [0.62, 0.004, -1.6]));
-    const st = things.stool(stage === "teen" ? 0.45 : 0.36, acc, oak);
+    const tall = stage === "teen" ? 0.45 : 0.36;
+    const st = things.stool(tall, mat("cloth", accent, { felt: true }), oak);
+    named.stool = st;
+    st.userData.top = tall + 0.032;
     put(st, [0.55, 0, -1.05]);
     g.add(st, put(shade(0.34, 0.34, 0.45), [0.55, 0.004, -1.05]));
     // the child sits side on to the desk, so that the face can be seen
-    spots.desk = { at: [0.55, (stage === "teen" ? 0.45 : 0.36) + 0.035, -1.05], turn: Math.PI - 0.0, yaw: Math.PI - 0.95, pitch: 0.2, near: 1.02 };
-    spots.chairside = { at: [0.55, (stage === "teen" ? 0.45 : 0.36) + 0.035, -1.05], turn: 0.1, yaw: 0.2, pitch: 0.14, near: 0.95 };
+    spots.desk = { at: [0.55, tall + 0.032, -1.05], turn: Math.PI, yaw: Math.PI - 0.95, pitch: 0.2, near: 1.02, seat: { front: 0.165, back: { z: -0.185, tilt: 0 }, floor: tall + 0.032 } };
+    spots.chairside = { at: [0.55, tall + 0.032, -1.05], turn: 0.1, yaw: 0.2, pitch: 0.14, near: 0.95, seat: { front: 0.165, back: { z: -0.185, tilt: 0 }, floor: tall + 0.032 } };
   }
   // shelf with toys, later books and a guitar
   const sh = things.shelf(stage, accent);
@@ -295,22 +301,23 @@ export function kitchen(accent: string, young: boolean): Room {
   const spots: Room["spots"] = {};
   const table = new THREE.Group();
   if (young) {
-    const hc = things.highchair(mat("cloth", accent), oak, mat("paint", W.white));
+    const hc = highchair(mat("cloth", accent, { felt: true }), oak, mat("paint", W.white, { felt: true }));
     put(hc, [0.05, 0, -0.1]);
     g.add(hc, put(shade(0.45, 0.45, 0.5), [0.05, 0.004, -0.1]));
     named.high = hc;
-    spots.high = { at: [0.05, 0.545, -0.14], turn: 0, yaw: 0.14, pitch: 0.24, near: 1.0, lift: 0.04 };
+    spots.high = { at: [0.05, 0.547, -0.1], turn: 0, yaw: 0.14, pitch: 0.24, near: 1.0, lift: 0.04, seat: { front: 0.15, back: { z: -0.124, tilt: 0.12, lean: true }, floor: 0.547, board: 0.152, fits: true } };
   } else {
-    table.add(box(1.25, 0.035, 0.75, oak, [0, 0.71, 0], 0.012));
+    table.add(box(1.25, 0.035, 0.75, mat("wood", W.oak, { felt: true }), [0, 0.71, 0], 0.012));
     for (const x of [-1, 1]) for (const z of [-1, 1]) table.add(rod(0.022, 0.7, oak, [x * 0.55, 0.35, z * 0.3], [0, 0, 0], 0.03));
     put(table, [0.05, 0, 0.32]);
     g.add(table, put(shade(1.2, 0.7, 0.4), [0.05, 0.004, 0.32]));
     named.table = table;
-    const c = things.chair(mat("cloth", accent), oak);
+    const c = things.chair(mat("cloth", accent, { felt: true }), oak);
     put(c, [0.05, 0, -0.22]);
     g.add(c, put(shade(0.4, 0.4, 0.5), [0.05, 0.004, -0.22]));
-    named.chair = c;
-    spots.meal = { at: [0.05, 0.47, -0.2], turn: 0, yaw: 0.12, pitch: 0.2, near: 0.95, lift: 0.1 };
+    named.stool = c;
+    c.userData.top = 0.474;
+    spots.meal = { at: [0.05, 0.474, -0.22], turn: 0, yaw: 0.12, pitch: 0.2, near: 0.95, lift: 0.1, seat: { front: 0.165, back: { z: -0.142, tilt: 0.12 }, floor: 0.474, board: 0.254 } };
   }
   return { group: g, spots, named };
 }
@@ -425,15 +432,17 @@ export function clinic(): Room {
   g.add(s);
   Object.assign(g.userData, s.userData);
   const spots: Room["spots"] = {}, named: Room["named"] = {};
-  const white = mat("paint", W.white), blue = mat("cloth", "#6f97a8"), steel = mat("metal", "#c2c6c9");
-  g.add(box(0.72, 0.1, 1.7, blue, [0, 0.72, -0.5], 0.04), box(0.6, 0.62, 1.4, white, [0, 0.34, -0.5], 0.02), box(0.5, 0.004, 1.72, mat("matt", "#fbfbf9"), [0, 0.773, -0.5], 0.001), put(shade(0.62, 1.42, 0.5), [0, 0.004, -0.5]));
+  const white = mat("paint", W.white), blue = mat("cloth", "#6f97a8", { felt: true }), steel = mat("metal", "#c2c6c9");
+  g.add(box(0.72, 0.1, 1.7, blue, [0, 0.72, -0.5], 0.04), box(0.6, 0.62, 1.4, white, [0, 0.34, -0.5], 0.02), box(0.5, 0.004, 1.72, mat("matt", "#fbfbf9", { felt: true }), [0, 0.773, -0.5], 0.001), put(shade(0.62, 1.42, 0.5), [0, 0.004, -0.5]));
   g.add(frame(0.4, 0.58, [-0.75, 1.65, -1.88], ART.chart), frame(0.34, 0.44, [0.95, 1.6, -1.88], ART.bear));
   g.add(box(1.2, 0.82, 0.45, white, [1.45, 0.41, -1.65], 0.01), box(1.22, 0.03, 0.47, mat("marble", "#e9eaea"), [1.45, 0.835, -1.65]));
   for (let i = 0; i < 4; i++) g.add(lathe([[0.035, 0], [0.04, 0.01], [0.04, 0.1], [0.036, 0.1], [0.036, 0.012]], mat("gloss", ["#e9eef0", "#cfe0e6", "#f2e6d0", "#d9e6da"][i]!), [1.05 + i * 0.13, 0.85, -1.7]));
   // height chart
   g.add(box(0.16, 1.7, 0.008, mat("matt", "#f3e8cf", { pattern: "float m = fract( ( p.y + .85 ) * 10. ); col = mix( col, vec3( .3, .42, .5 ), step( m, .06 ) * step( - .02, p.x ) ); col = mix( col, vec3( .55, .7, .6 ), step( .055, abs( p.x ) ) );" }), [-1.3, 1.0, -1.88], 0.003));
   g.add(rod(0.012, 1.5, steel, [0.62, 0.75, -1.2]), ball(0.09, white, [0.62, 1.5, -1.12], [1, 0.8, 1]));
-  spots.couch = { at: [0, 0.778, -0.22], turn: 0, yaw: 0.2, pitch: 0.45, near: 1.0 };
+  spots.couch = { at: [0, 0.775, -0.22], turn: 0, yaw: 0.2, pitch: 0.4, near: 1.0, seat: { front: 0.56, floor: 0.775 } };
+  // small babies are looked at lying down
+  spots.exam = { at: [0, 0.775, -0.42], turn: 0, yaw: 0.12, pitch: 0.95, near: 1.0 };
   return { group: g, spots, named };
 }
 void turned;
