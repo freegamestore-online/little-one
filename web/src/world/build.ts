@@ -22,7 +22,12 @@ export const turned = (pts: [number, number][], m: THREE.Material, p: P3 = [0, 0
   return put(lit(new THREE.Mesh(new THREE.LatheGeometry(c.getPoints(pts.length * 5), seg), m)), p);
 };
 export const lathe = (pts: [number, number][], m: THREE.Material, p: P3 = [0, 0, 0], seg = 32) => put(lit(new THREE.Mesh(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg), m)), p);
-export const ring = (rad: number, thick: number, m: THREE.Material, p: P3 = [0, 0, 0], r: P3 = [0, 0, 0], arc = Math.PI * 2) => put(lit(new THREE.Mesh(new THREE.TorusGeometry(rad, thick, 14, 48, arc), m)), p, r);
+export const ring = (rad: number, thick: number, m: THREE.Material, p: P3 = [0, 0, 0], r: P3 = [0, 0, 0], arc = Math.PI * 2) => {
+  const o = put(lit(new THREE.Mesh(new THREE.TorusGeometry(rad, thick, thick > 0.05 ? 32 : 14, 48, arc), m)), p, r);
+  // an open ring gets rounded ends
+  if (arc < 6.28) for (const a of [0, arc]) o.add(ball(thick * 0.99, m, [rad * Math.cos(a), rad * Math.sin(a), 0]));
+  return o;
+};
 export const tube = (pts: P3[], rad: number, m: THREE.Material, seg = 40) => lit(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, rad, 10), m));
 export const flat = (w: number, h: number, m: THREE.Material, p: P3 = [0, 0, 0], r: P3 = [0, 0, 0]) => {
   const o = put(new THREE.Mesh(new THREE.PlaneGeometry(w, h), m), p, r);

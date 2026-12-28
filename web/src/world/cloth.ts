@@ -59,14 +59,32 @@ export function coords(kit: Kit, rest: Float32Array, s: Smooth, p: Float32Array)
     coord[i * 4 + 1] = a;
     coord[i * 4 + 2] = l;
   }
-  return { coord, at: [sho.x, neck.y, neck.z, hip.y], neck, hip, drop: ank.y };
+  let round = 0, some = 0;
+  for (let i = 0; i < s.n; i++) if (coord[i * 4 + 1]! < 0 && coord[i * 4 + 2]! < 0 && coord[i * 4]! < 0.8) { round += Math.hypot(p[i * 3]!, p[i * 3 + 2]! - neck.z); some++; }
+  return { round: round / Math.max(1, some), coord, at: [sho.x, neck.y, neck.z, hip.y], neck, hip, drop: ank.y, arm: limb(p, coord, 1, [sho, elb, wri]), leg: limb(p, coord, 2, [hip, kne, ank]) };
+}
+
+/** A limb as two straight tubes: its three joints, and how thick it is on average. */
+function limb(p: Float32Array, coord: Float32Array, k: 1 | 2, at: THREE.Vector3[]) {
+  const v = new THREE.Vector3(), dir = new THREE.Vector3();
+  let sum = 0, n = 0;
+  for (let i = 0; i * 4 < coord.length; i++) {
+    const c = coord[i * 4 + k]!;
+    if (c < 0.3 || c > 1.8) continue;
+    const a = at[c < 1 ? 0 : 1]!;
+    dir.copy(at[c < 1 ? 1 : 2]!).sub(a).normalize();
+    v.set(Math.abs(p[i * 3]!), p[i * 3 + 1]!, p[i * 3 + 2]!).sub(a);
+    sum += v.addScaledVector(dir, -v.dot(dir)).length();
+    n++;
+  }
+  return at.map((a) => new THREE.Vector4(a.x, a.y, a.z, sum / Math.max(1, n)));
 }
 
 export function cloth(kit: Kit, rest: Float32Array, c: Cut, tall: number, age: number) {
   const { d, tights: s } = kit;
   const p = run(s, rest);
   const n = lean(s, p);
-  const { coord, at, hip } = coords(kit, rest, s, p);
+  const { coord, at, hip, arm, leg, round } = coords(kit, rest, s, p);
   const out = p.slice();
   const top = c.low !== undefined;
   for (let i = 0; i < s.n; i++) {
@@ -112,7 +130,7 @@ export function cloth(kit: Kit, rest: Float32Array, c: Cut, tall: number, age: n
     keep.push(a, b, e);
   }
   geo.setIndex(keep);
-  const mat = fabric(c, tall, age, [c.from ?? -9, ...at.slice(1)]);
+  const mat = fabric(c, tall, age, [c.from ?? -9, ...at.slice(1)], arm, leg, round);
   return { geo, mat, shade: shadow(mat.userData.u) };
 }
 
@@ -209,7 +227,7 @@ function shadow(u: Record<string, THREE.IUniform>) {
   return m;
 }
 
-export function fabric(c: Cut, tall: number, _age: number, at: number[]) {
+export function fabric(c: Cut, tall: number, _age: number, at: number[], arm: THREE.Vector4[], leg: THREE.Vector4[], round: number) {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.9, side: THREE.DoubleSide, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(c.color).lerp(new THREE.Color(1, 1, 1), 0.4), specularIntensity: 0.3 });
   const u = {
     uCut: { value: new THREE.Vector4(c.neck, c.low ?? -9, c.arm, c.leg) },
@@ -221,6 +239,9 @@ export function fabric(c: Cut, tall: number, _age: number, at: number[]) {
     uBig: { value: 1 / (0.045 + tall * 0.03) },
     uAt: { value: new THREE.Vector4(...at) },
     uGrain: { value: grain() },
+    uArm: { value: arm },
+    uRound: { value: round },
+    uLeg: { value: leg },
   };
   m.userData.u = u;
   m.onBeforeCompile = (s) => {
@@ -232,7 +253,9 @@ export function fabric(c: Cut, tall: number, _age: number, at: number[]) {
       .replace(
         "#include <common>",
         `#include <common>
-varying vec4 vAt; varying vec3 vRest; varying vec3 vRestN; uniform vec4 uCut, uAt; uniform vec3 uA, uB, uRib; uniform float uPat, uSnaps, uBig; uniform sampler2D uGrain;
+varying vec4 vAt; varying vec3 vRest; varying vec3 vRestN; uniform vec4 uCut, uAt; uniform vec3 uA, uB, uRib; uniform float uPat, uSnaps, uBig; uniform sampler2D uGrain; uniform vec4 uArm[3], uLeg[3]; uniform float uRound;
+// a sleeve or a leg unrolled flat, so that a printed motif keeps its shape all the way round
+vec2 unroll( vec4 o, vec4 e, float from ) { vec3 d = normalize( e.xyz - o.xyz ), p = vec3( abs( vRest.x ), vRest.yz ) - o.xyz; float a = dot( p, d ); p -= a * d; vec3 f = normalize( vec3( 0., 0., 1. ) - d * d.z ); return vec2( atan( dot( p, cross( d, f ) ), dot( p, f ) ) * o.w, a + from ); }
 float clothBump, clothShade; vec4 weave( vec3 p, float k ) { vec3 w = pow( abs( normalize( vRestN ) ), vec3( 4. ) ); w /= w.x + w.y + w.z; return texture2D( uGrain, p.zy * k, 1.2 ) * w.x + texture2D( uGrain, p.xz * k, 1.2 ) * w.y + texture2D( uGrain, p.xy * k, 1.2 ) * w.z; }`,
       )
       .replace(
@@ -249,13 +272,16 @@ ${EDGE}
 		float t = abs( fract( s * 2. ) - .5 );
 		col = mix( uA, uB, smoothstep( .27 + f, .27 - f, t ) );
 	} else if ( uPat > 1.5 && uPat < 3.5 ) {
+		q.x = atan( vRest.x, vRest.z - uAt.z ) * uRound * uBig;
+		if ( vAt.y > .25 ) q = ( vAt.y < 1. ? unroll( uArm[0], uArm[1], 0. ) : unroll( uArm[1], uArm[2], distance( uArm[0].xyz, uArm[1].xyz ) ) ) * uBig;
+		else if ( vAt.z > .2 ) q = ( vAt.z < 1. ? unroll( uLeg[0], uLeg[1], 0. ) : unroll( uLeg[1], uLeg[2], distance( uLeg[0].xyz, uLeg[1].xyz ) ) ) * uBig;
 		vec2 c = q * 1.9; c.x += mod( floor( c.y ), 2. ) * .5;
 		vec2 id = floor( c ); vec2 o = fract( c ) - .5;
 		float an = fract( sin( dot( id, vec2( 12.9, 78.2 ) ) ) * 43758. ) * 6.28;
 		o = mat2( cos( an ), - sin( an ), sin( an ), cos( an ) ) * o;
 		float r = length( o ), th = atan( o.y, o.x );
 		float star = uPat > 2.5 ? .13 + .075 * cos( th * 5. ) : .15;
-		float f = fwidth( r ) + .01;
+		float f = length( fwidth( vRest ) ) * uBig * 1.9 + .01;
 		col = mix( uA, uB, smoothstep( star + f, star - f, r ) );
 	} else if ( uPat > 3.5 ) {
 		float d = weave( vRest, 60. ).b; float e = weave( vRest, 2.5 ).r;

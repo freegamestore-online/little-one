@@ -99,7 +99,7 @@ function Home({ life }: { life: Life }) {
   return (
     <div ref={area} id="stage" className="relative h-full w-full overflow-hidden bg-paper text-ink">
       <canvas ref={canvas} className="absolute inset-0 h-full w-full touch-none" role="img" aria-label={g ? `${g.kid.name}, ${ageText(ageOf(g.kid))} old` : "A baby in your arms"} />
-      {life.flat && <p className="pointer-events-none absolute left-0 right-0 top-[84px] grid justify-items-center gap-2 px-6 text-center text-[15px] text-muted landscape:right-[276px]"><Icon name="love" size={64} /><span className="text-[19px] font-bold text-ink">{g ? `${g.kid.name} ${life.flat.looks}` : "Your baby is waiting"}</span>This device can't show the 3D picture. You can still play: tap, hold and drag right here.</p>}
+      {life.flat && <p className="pointer-events-none absolute left-0 right-0 top-[84px] grid justify-items-center gap-2 px-6 text-center text-[15px] text-muted landscape:right-[276px]"><span className="[@media(max-height:620px)]:hidden"><Icon name="love" size={64} /></span><span className="text-[19px] font-bold text-ink">{g ? `${g.kid.name} ${life.flat.looks}` : "Your baby is waiting"}</span>This device can't show the 3D picture. You can still play: tap, hold and drag right here.</p>}
       <div className="pointer-events-none absolute left-2 right-[66px] top-2 flex justify-center landscape:right-[342px]" aria-live="polite">
         {g?.line && v?.k === "care" && !open && <p className="max-w-[380px] rounded-2xl border border-line bg-paper px-4 py-2 text-center text-[15px] font-semibold leading-tight shadow-lg">{g.line}</p>}
       </div>
