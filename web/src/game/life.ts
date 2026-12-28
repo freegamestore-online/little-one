@@ -5,6 +5,7 @@ import { World, type Part } from "../world/world";
 import { Audio } from "./audio";
 import { Game } from "./game";
 import { load, save, forget } from "./save";
+import { Flat, type Show } from "./flat";
 import { Scene } from "./scene";
 import type { Kid } from "./sim";
 import { Voice } from "./voice";
@@ -24,7 +25,9 @@ export class Life {
   private hears = new Set<() => void>();
   private gl: THREE.WebGLRenderer | null = null;
   world: World | null = null;
-  scene: Scene | null = null;
+  scene: Show | null = null;
+  /** Set when the device can't draw in 3D: the game is then told in words. */
+  flat: Flat | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private raf = 0;
   private last = 0;
@@ -32,6 +35,9 @@ export class Life {
   private ratio = 1;
   private slow = 0;
   private quick = 0;
+  /** A device without a graphics chip draws seldom, so that the buttons still answer. */
+  private weak = false;
+  private rest = 0;
   private fingers = new Map<number, { x: number; y: number; x0: number; y0: number; t: number; moved: number }>();
   private moving = 0;
   private spread = 0;
@@ -79,30 +85,40 @@ export class Life {
   }
 
   private async open(gone: () => boolean) {
-    if (this.world) { this.raf = requestAnimationFrame(this.frame); return; }
+    if (this.scene) { this.raf = requestAnimationFrame(this.frame); return; }
     try {
+      if (!canDraw()) { this.words(); return; }
       const body = await fetchBody((k) => { this.got = k; this.tell(); });
       if (gone()) return;
       const phone = Math.min(screen.width, screen.height) < 600;
       this.ratio = Math.min(window.devicePixelRatio || 1, phone ? 2 : 1.75);
       const gl = (this.gl = new THREE.WebGLRenderer({ canvas: this.canvas!, antialias: true, powerPreference: "high-performance" }));
+      this.weak = soft(gl.getContext());
+      if (this.weak) this.ratio = 0.5;
       gl.setPixelRatio(this.ratio);
-      this.world = new World(gl, kit(parse(body)), !phone);
+      this.world = new World(gl, kit(parse(body)), !phone && !this.weak);
+      if (this.weak) gl.shadowMap.enabled = false;
       this.scene = new Scene(this.world);
       this.scene.voice = () => this.audio.level();
       this.scene.photo = this.snap;
-      void this.voice.load();
       this.free = this.free;
       this.resize();
-      const was = load();
-      if (was) this.start(was.kid, false, Math.max(0, (Date.now() - was.at) / 1000));
-      else { this.phase = "choose"; this.tell(); }
-      this.raf = requestAnimationFrame(this.frame);
+      this.ready();
     } catch (e) {
+      if (e instanceof Error && /webgl/i.test(e.message)) { this.words(); return; }
       this.phase = "failed";
-      this.why = e instanceof Error && /webgl/i.test(e.message) ? "This device can't show the 3D picture." : "The game could not load. Check your internet and try again.";
+      this.why = "The game could not load. Check your internet and try again.";
       this.tell();
     }
+  }
+  private words() { this.scene = this.flat = new Flat(this.tell); this.ready(); }
+  /** Goes on with the saved child, or lets a new one be chosen. */
+  private ready() {
+    void this.voice.load();
+    const was = load();
+    if (was) this.start(was.kid, false, Math.max(0, (Date.now() - was.at) / 1000));
+    else { this.phase = "choose"; this.tell(); }
+    this.raf = requestAnimationFrame(this.frame);
   }
 
   private space: Free = { top: 0.1, bottom: 0.3, left: 0, right: 0 };
@@ -154,7 +170,7 @@ export class Life {
     this.raf = requestAnimationFrame(this.frame);
     const gap = this.last ? (now - this.last) / 1000 : 0.016;
     this.last = now;
-    if (!this.world?.actor || !this.scene || document.hidden) return;
+    if (!this.scene || !(this.flat || this.world?.actor) || document.hidden) return;
     const dt = Math.min(0.1, gap);
     this.pace(gap);
     const g = this.game;
@@ -168,13 +184,16 @@ export class Life {
     }
     this.audio.tick(dt);
     this.scene.update(dt);
+    if (!this.world) return;
     this.world.update(dt);
+    if (this.weak && (this.rest -= gap) > 0) return;
+    this.rest = 0.4;
     this.world.draw();
   };
 
   /** Slower devices get a slightly softer picture, so that it keeps moving smoothly. */
   private pace(gap: number) {
-    if (gap > 0.5) return;
+    if (gap > 0.5 || !this.world) return;
     if (gap > 0.03) this.slow++; else if (gap < 0.02) this.quick++;
     if (this.slow + this.quick < 90) return;
     if (this.slow > 55 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio * 0.82); this.resize(); }
@@ -191,15 +210,15 @@ export class Life {
     const p = this.at(e);
     this.fingers.set(e.pointerId, { ...p, x0: p.x, y0: p.y, t: performance.now(), moved: 0 });
     this.spread = 0;
-    if (!this.world?.actor || this.fingers.size > 1 || this.held) return;
+    if (!(this.flat || this.world?.actor) || this.fingers.size > 1 || this.held) return;
     const k = this.kind;
     if (k === "drag") this.scene!.finger = p;
     if (k === "tap") this.game!.tap(this.part(p));
   }
   private move(e: PointerEvent) {
     const f = this.fingers.get(e.pointerId);
-    if (!f || !this.world) return;
-    const p = this.at(e), dx = p.x - f.x, dy = p.y - f.y, aspect = this.world.camera.aspect;
+    if (!f || !this.scene) return;
+    const p = this.at(e), dx = p.x - f.x, dy = p.y - f.y, aspect = this.world?.camera.aspect ?? 1;
     const far = Math.hypot(dx * aspect, dy);
     f.x = p.x; f.y = p.y; f.moved += far;
     if (far > 0.0015) this.moving = 0.16;
@@ -211,7 +230,7 @@ export class Life {
     }
     const k = this.kind;
     if (k === "drag") { this.scene!.finger = p; return; }
-    if (k === "rock" || k === "tap") return;
+    if (k === "rock" || k === "tap" || !this.world) return;
     const o = this.world.orbit, wide = this.world.place === "garden" ? 1.2 : 0.75;
     o.x = Math.max(-wide, Math.min(wide, o.x - dx * aspect * 2.4));
     o.y = Math.max(-0.35, Math.min(0.6, o.y + dy * 1.8));
@@ -220,12 +239,16 @@ export class Life {
     const f = this.fingers.get(e.pointerId);
     this.fingers.delete(e.pointerId);
     this.spread = 0;
-    if (!f || !this.world?.actor || this.held) return;
+    if (!f || !(this.flat || this.world?.actor) || this.held) return;
     if (this.scene) this.scene.finger = null;
     if (e.type === "pointerup" && f.moved < 0.02 && performance.now() - f.t < 450 && !this.kind && this.game?.view.k === "care") this.game.tap(this.part(f));
   }
   private zoom(k: number) { const o = this.world?.orbit; if (o) o.zoom = Math.max(0.55, Math.min(1.35, o.zoom * k)); }
-  private part(p: { x: number; y: number }): Part { return this.world!.touch(p.x, p.y); }
+  private part(p: { x: number; y: number }): Part {
+    if (this.world) return this.world.touch(p.x, p.y);
+    const v = this.game?.view, s = v?.k === "act" ? v.act.steps[v.i] : undefined;
+    return s?.k === "tap" && s.to !== "any" ? s.to : "belly";
+  }
 
   /** A small picture for the album, without the part behind the buttons. */
   snap = (): string | undefined => {
@@ -243,6 +266,15 @@ export class Life {
   };
 }
 
+/** Whether there is any 3D here at all; asked before the big download. */
+function canDraw(): boolean {
+  try { const c = document.createElement("canvas"), g = c.getContext("webgl2"); g?.getExtension("WEBGL_lose_context")?.loseContext(); return !!g; } catch { return false; }
+}
+/** Whether the drawing is done by the processor and not by a graphics chip. */
+function soft(g: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  const x = g.getExtension("WEBGL_debug_renderer_info");
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ""));
+}
 /** The body, with news about how much has come. */
 async function fetchBody(on: (k: number) => void): Promise<ArrayBuffer> {
   // the try-out page can only carry text beside it, so there the same bytes come written as letters
