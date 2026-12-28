@@ -143,10 +143,10 @@ export function guitar() {
   sh.bezierCurveTo(0.12, 0.3, 0.17, 0.46, 0, 0.46);
   sh.bezierCurveTo(-0.17, 0.46, -0.12, 0.3, -0.13, 0.27);
   sh.bezierCurveTo(-0.25, 0.24, -0.26, 0, 0, 0);
-  const b = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 3, curveSegments: 24 }), w);
+  const b = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.062, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 3, curveSegments: 24 }), w);
   b.castShadow = b.receiveShadow = true;
-  g.add(b, rod(0.048, 0.002, mat("matt", "#120c08"), [0, 0.28, 0.0875], [Math.PI / 2, 0, 0]), box(0.05, 0.5, 0.02, d, [0, 0.62, 0.095], 0.006), box(0.07, 0.13, 0.015, d, [0, 0.93, 0.09], 0.006), box(0.13, 0.016, 0.012, d, [0, 0.12, 0.092], 0.004));
-  for (let i = 0; i < 6; i++) g.add(box(0.0009, 0.77, 0.0009, steel(), [-0.0175 + i * 0.007, 0.5, 0.107], 0.0003));
+  g.add(b, rod(0.048, 0.002, mat("matt", "#120c08"), [0, 0.28, 0.0695], [Math.PI / 2, 0, 0]), box(0.05, 0.5, 0.02, d, [0, 0.62, 0.077], 0.006), box(0.07, 0.13, 0.015, d, [0, 0.93, 0.072], 0.006), box(0.13, 0.016, 0.012, d, [0, 0.12, 0.074], 0.004));
+  for (let i = 0; i < 6; i++) g.add(box(0.0009, 0.77, 0.0009, steel(), [-0.0175 + i * 0.007, 0.5, 0.089], 0.0003));
   return g;
 }
 export function thermometer() { return group(box(0.024, 0.12, 0.014, white(), [0, 0.06, 0], 0.007), box(0.016, 0.03, 0.002, new THREE.MeshStandardMaterial({ color: "#1d2a24", emissive: "#7fd6a4", emissiveIntensity: 0.4 }), [0, 0.085, 0.0075], 0.0008), rod(0.004, 0.03, steel(), [0, -0.012, 0], [0, 0, 0], 0.005)); }
