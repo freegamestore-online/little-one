@@ -247,6 +247,9 @@ export class Child {
     sk.u.uSpots!.value = 0.28 * teen * (1 - Math.max(0, age - 16) * 0.35);
     sk.u.uFreck!.value = 0.45 * Math.min(1, age / 6) * Math.max(0, 1 - look.melanin * 3);
     sk.u.uHair!.value = new THREE.Color(look.hair);
+    sk.u.uTeen!.value = teen;
+    sk.u.uBeard!.value = look.genes.male * Math.max(0, Math.min(1, (age - 14) / 4)) * 0.7;
+    (sk.u.uFace!.value as THREE.Vector4).set(0, (cs[0]!.c[1] + cs[1]!.c[1]) / 2, cs[0]!.c[2], between);
     this.body = this.wear(g, sk.mat);
     (g.attributes.position as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
     (g.attributes.normal as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);

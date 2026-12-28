@@ -60,7 +60,7 @@ export function pick(xs: number[], ys: number[], x: number) {
 export const height = (age: number, male: number) => (pick(AGES, GIRL, age) * (1 - male) + pick(AGES, BOY, age) * male) / 100;
 
 /** How far along baby (0), child (1), young adult (2) each age is. */
-const GROW: [number[], number[]] = [[0, 0.25, 1, 2, 3, 4, 6, 8.5, 10, 12, 14, 16, 18], [0, 0, 0.13, 0.33, 0.47, 0.6, 0.82, 1, 1.1, 1.32, 1.58, 1.8, 1.95]];
+const GROW: [number[], number[]] = [[0, 0.25, 1, 2, 3, 4, 6, 8.5, 10, 12, 14, 16, 18], [0, 0, 0.13, 0.33, 0.47, 0.6, 0.82, 1, 1.1, 1.28, 1.49, 1.65, 1.8]];
 
 /** Changes to the face and body that belong to an age. Keys are ages, values are strengths. */
 const AGE_AT = [0, 0.3, 1, 2, 4, 8, 12, 15, 18];

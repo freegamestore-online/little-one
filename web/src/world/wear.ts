@@ -33,12 +33,12 @@ export function wear(age: number, what: Outfit, t: Taste): Cut[] {
 function older(age: number, what: Outfit, t: Taste): Cut[] {
   const { main } = t, year = Math.floor(age) + t.hair + t.pattern;
   const [c1, c2] = ([["#3d4f68", "#8299b5"], ["#23282f", "#4b535e"], ["#5b7391", "#a9bcd0"]] as const)[year % 3]!;
-  const legs: Cut = { neck: 0.4, arm: 0, leg: 1.97, loose: 0.012, folds: 0.003, color: c1, color2: c2, rib: c1, pattern: 4 };
+  const legs: Cut = { neck: 0.4, arm: 0, leg: 1.97, loose: 0.01, folds: 0.0045, color: c1, color2: c2, rib: c1, pattern: 4 };
   const feet = what === "out" ? { ...shoes("#e9e7e1"), sneaker: true } : socks("#d9d8d3", pale(main, 0.3));
   const kind = what === "doctor" ? 2 : what === "out" ? 0 : year % 3;
   const top: Cut = kind === 2
-    ? { neck: 1.05, low: -0.05, arm: 0.86, leg: 0.3, loose: 0.026, folds: 0.005, color: pale(main, 0.62), rib: pale(main, 0.55), over: 1 }
-    : { neck: 1.05, low: 0.0, arm: 1.93, leg: 0.2, loose: 0.03, folds: 0.0065, band: true, hood: kind === 0, color: main, rib: main, over: 1 };
+    ? { neck: 1.05, low: -0.05, arm: 0.86, leg: 0.3, loose: 0.02, folds: 0.0055, color: pale(main, 0.62), rib: pale(main, 0.55), over: 1 }
+    : { neck: 1.05, low: 0.0, arm: 1.93, leg: 0.2, loose: 0.023, folds: 0.007, band: true, hood: kind === 0, color: main, rib: main, over: 1 };
   return [legs, top, feet];
 }
 

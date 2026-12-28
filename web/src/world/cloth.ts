@@ -303,6 +303,15 @@ export function fabric(c: Cut, tall: number, _age: number, at: number[], arm: TH
 varying vec4 vAt; varying vec3 vRest; varying vec3 vRestN; uniform vec4 uCut, uAt; uniform vec3 uA, uB, uRib; uniform float uPat, uSnaps, uBig; uniform sampler2D uGrain; uniform vec4 uArm[3], uLeg[3], uFold; uniform float uRound;
 // a sleeve or a leg unrolled flat, so that a printed motif keeps its shape all the way round
 vec2 unroll( vec4 o, vec4 e, float from ) { vec3 d = normalize( e.xyz - o.xyz ), p = vec3( abs( vRest.x ), vRest.yz ) - o.xyz; float a = dot( p, d ); p -= a * d; vec3 f = normalize( vec3( 0., 0., 1. ) - d * d.z ); return vec2( atan( dot( p, cross( d, f ) ), dot( p, f ) ) * o.w, a + from ); }
+// cloth folds: broad round tops with narrow valleys between them
+float dip; // how deep in the valleys, for shade
+float fold( float x, float k ) {
+	float q = sin( x * .5 ), v = 1. - min( 1., sqrt( q * q + .035 ) ), id = floor( x / 6.2831853 );
+	k *= .75; dip += k * v * v * .8;
+	// no two folds are the same height, and all of them start from the same valley floor
+	return k * ( .35 + .9 * fract( sin( id * 12.9898 + 4.1 ) * 43758.5453 ) ) * q * q * ( 1.6 - .6 * q * q );
+}
+float rag( float a, float b ) { return texture2D( uGrain, vec2( a, b ), 1. ).r; }
 float wave( float x ) { float s = .5 + .5 * sin( x ); return s * s * ( 3. - 2. * s ); }
 // the angle round a bent limb, and the way along it in limb widths, with no jump at the joint
 vec2 around( vec4 j[3] ) {
@@ -312,28 +321,41 @@ vec2 around( vec4 j[3] ) {
 	vec3 f = normalize( vec3( 0., 0., 1. ) - d * d.z );
 	return vec2( atan( dot( p, cross( d, f ) ), dot( p, f ) ), y / j[0].w );
 }
-// folds: rings where a limb bends or the cloth gathers above a cuff, long soft drapes on the body
+// folds: rings where a limb bends or the cloth gathers above a cuff, long drapes and pulls on the body
 float folds() {
-	float h = 0.;
+	float h = 0., k; dip = 0.;
 	if ( vAt.y > .1 ) {
 		vec2 w = around( uArm );
 		float s = vRest.x > 0. ? 0. : 2.3, a = w.x + s, y = w.y;
-		float ring = wave( y * 4.6 + 1.5 * sin( a + .6 ) + .8 * sin( 2. * a + 1.9 + y * .7 ) + .9 * sin( y * 1.3 + s ) );
-		float at = .22 + .8 * exp( - pow( ( vAt.y - 1.02 ) * 3.4, 2. ) ) + .75 * smoothstep( 1.3, 1.7, vAt.y ) + .5 * exp( - pow( ( vAt.y - .3 ) * 6., 2. ) );
-		h = ring * at * ( .35 + .65 * wave( a + y * .6 + s ) ) * smoothstep( .15, .6, vAt.y );
+		float wob = 3.2 * rag( cos( a ) * .11 + s, y * .06 ) + 1.6 * sin( a + .6 ) + .8 * sin( 2. * a + 1.9 + y * .7 );
+		float at = .16 + .8 * exp( - pow( ( vAt.y - 1.02 ) * 3., 2. ) ) + .85 * smoothstep( 1.25, 1.75, vAt.y ) + .55 * exp( - pow( ( vAt.y - .3 ) * 5., 2. ) );
+		k = smoothstep( .12, .5, vAt.y );
+		h = fold( y * 5.2 + 1.7 * wob, k * at * smoothstep( .15, .75, rag( cos( a ) * .13 + y * .09, sin( a ) * .13 + s ) * 1.5 - .1 ) );
+		h += fold( y * 11. + 2.6 * wob + 2. * a, .35 * k * at * wave( a * 2. + y ) );
 	} else if ( vAt.z > .05 ) {
 		vec2 w = around( uLeg );
 		float s = vRest.x > 0. ? .4 : 2.9, a = w.x + s, y = w.y;
-		float ring = wave( y * 5.4 + 1.7 * sin( a + .3 ) + .9 * sin( 2. * a + y * .5 ) + sin( y * 1.1 + s ) );
-		float at = .1 + .5 * exp( - pow( ( vAt.z - 1. ) * 4.5, 2. ) ) + .9 * smoothstep( 1.45, 1.8, vAt.z ) + .55 * exp( - pow( ( vAt.z - .12 ) * 7., 2. ) );
-		h = ring * at * ( .3 + .7 * wave( a + y * .45 + s ) ) * smoothstep( .05, .2, vAt.z );
-		h += .22 * wave( 2. * a + y * .4 ) * smoothstep( .2, .5, vAt.z );
+		float wob = 3. * rag( cos( a ) * .1 + s, y * .05 ) + 1.5 * sin( a + .3 ) + .7 * sin( 2. * a + y * .5 );
+		float back = .5 - .5 * cos( w.x );
+		float at = .07 + ( .3 + .5 * back ) * exp( - pow( ( vAt.z - 1. ) * 3.6, 2. ) ) + 1. * smoothstep( 1.4, 1.85, vAt.z ) + .6 * exp( - pow( ( vAt.z - .1 ) * 6., 2. ) );
+		h = fold( y * 6. + 1.8 * wob, at * smoothstep( .2, .8, rag( cos( a ) * .12 + y * .08, sin( a ) * .12 + s ) * 1.5 - .1 ) );
+		h += fold( y * 13. + 2.4 * wob + 2. * a, .25 * at * wave( a * 2. + y ) );
+		// pulls that fan out from the top of the legs
+		h += fold( y * 9. - 5. * abs( w.x ) + 2. * wob, .45 * exp( - pow( ( vAt.z - .12 ) * 7., 2. ) ) * ( 1. - back ) );
+		h += .16 * wave( 2. * a + y * .4 ) * smoothstep( .2, .5, vAt.z );
 	} else {
 		float a = atan( vRest.x, vRest.z - uAt.z ), u = vAt.x;
-		h = .55 * wave( 5. * a + 1.6 * sin( u * 3.4 + 1. ) + .7 * sin( 2. * a ) ) * smoothstep( .85, .25, u ) * ( .4 + .6 * wave( 3. * a + u * 5. + 1. ) );
-		h += .7 * wave( u * 42. + 2.1 * sin( 2. * a + .8 ) + 1.3 * sin( 5. * a ) ) * exp( - pow( ( u - uCut.y - .15 ) * 9., 2. ) ) * uFold.w * ( .4 + .6 * wave( 4. * a + 2. ) );
-		h += .5 * wave( u * 17. - abs( a ) * 7. + sin( 3. * a ) ) * smoothstep( .5, .7, u ) * smoothstep( 1., .82, u ) * smoothstep( .5, 1.1, abs( a ) ) * smoothstep( 2.8, 2.2, abs( a ) );
-		h *= 1. - smoothstep( .72, .95, abs( vRest.x ) / uArm[0].x );
+		float n1 = rag( cos( a ) * .16 + .3, u * .16 + sin( a ) * .16 ), n2 = rag( u * .3 + .7, a * .11 );
+		// drapes that start below the chest and deepen towards the hem
+		k = 1. - smoothstep( .72, .95, abs( vRest.x ) / uArm[0].x );
+		h = fold( 9. * a + 5. * n1 + 1.6 * sin( u * 3.4 + 1. ), 1.2 * k * smoothstep( .85, .1, u ) * smoothstep( .25, .65, n2 * 1.3 ) );
+		// slack that gathers over a ribbed band
+		float g = u + .05 * sin( a * 3. + 1. ) + .16 * n1;
+		h += fold( g * 58. + 2. * sin( 2. * a + .8 ), .85 * k * exp( - pow( ( u - uCut.y - .15 ) * 7.5, 2. ) ) * uFold.w * smoothstep( .25, .8, rag( a * .21, u * .2 + .4 ) * 1.4 ) );
+		// pulls from the armpits across the chest, and between the shoulders
+		float side = smoothstep( .35, 1., abs( a ) ) * smoothstep( 2.9, 2.2, abs( a ) );
+		h += fold( u * 30. - abs( a ) * 9. + 5. * n1, .5 * k * smoothstep( .34, .62, u ) * smoothstep( 1., .8, u ) * side );
+		h += fold( u * 24. + abs( a ) * 6. + 6. * n1, .4 * k * smoothstep( .1, .3, u ) * smoothstep( .62, .4, u ) * smoothstep( .3, .6, n2 ) );
 	}
 	return h;
 }
@@ -375,11 +397,26 @@ ${EDGE}
 	vec4 wv = weave( vRest, 26. );
 	vec4 wide = weave( vRest, 5. );
 	float ra = atan( vRest.x, vRest.z - uAt.z ) * 70.; float ribs = flatHem ? 0. : hem * ( .5 + .5 * sin( ra ) ) * ( 1. - smoothstep( .6, 1.8, fwidth( ra ) ) );
-	clothBump = wv.a * .00014 + wv.b * .00018 + ribs * .0005 + ( wide.r ) * mix( .006, .0016, step( .0001, uFold.x ) ) - smoothstep( max( .0016, fwidth( ln ) * 1.6 ), .0, abs( ln - hemW ) ) * .0009;
+	clothBump = wv.a * .00014 + wv.b * .00018 + ribs * .0005 + ( wide.r ) * mix( .006, .0016, step( .0001, uFold.x ) ) - ( uFold.x > 0. ? 0. : smoothstep( max( .0016, fwidth( ln ) * 1.6 ), .0, abs( ln - hemW ) ) * .0009 );
+	if ( uFold.x > 0. ) col *= 1. - .28 * smoothstep( max( .0014, fwidth( ln ) * 1.5 ), .0, abs( ln - hemW ) );
 	float crease = 0.;
 	if ( uFold.x > 0. ) {
-		crease = folds() * ( 1. - hem * .8 );
+		float flatter = 1. - .85 * smoothstep( hemW * 2.6, hemW * .8, ln );
+		crease = folds() * flatter; dip *= flatter;
 		clothBump += crease * uFold.x;
+		// the seam where a sleeve is sewn on, and down the side of a leg
+		float sm = 9.;
+		if ( vAt.x > .55 && uCut.z > .5 ) sm = abs( abs( vRest.x ) - uArm[0].x * ( .9 + .35 * max( 0., vAt.x - .8 ) ) );
+		if ( vAt.z > .05 && uPat > 3.5 ) sm = abs( abs( around( uLeg ).x ) - 1.62 ) * uLeg[0].w;
+		float sf = max( .0016, fwidth( sm ) * 1.5 );
+		if ( sf < .006 ) { col *= 1. - .3 * smoothstep( sf, 0., sm ) * ( vAt.z > .05 ? 1. : smoothstep( .7, .78, vAt.x ) ); }
+		// yarns of two shades, as in a sweatshirt
+		if ( uPat < .5 ) { float fl = weave( vRest, 70. ).b, f2 = weave( vRest, 9. ).g; col *= .9 + .22 * fl + .1 * ( f2 - .5 ); }
+		else if ( uPat > 3.5 ) {
+			// worn paler on the thighs and along the folds
+			float wx = around( uLeg ).x;
+			col = mix( col, uB, .5 * exp( - pow( ( vAt.z - .5 ) * 2.4, 2. ) ) * smoothstep( .1, .9, cos( wx ) ) * ( .6 + .5 * wide.r ) + .22 * smoothstep( .35, .9, crease ) );
+		}
 	}
 	if ( uFold.y > .5 && vRest.z > uAt.z && vAt.y < .1 ) {
 		// the front pocket, with its slanted openings
@@ -406,8 +443,8 @@ ${EDGE}
 	col *= .9 + .16 * wv.b;
 	diffuseColor.rgb = col * ( 1. - snap * .25 );
 	clothShade = mix( .75, 1., smoothstep( 0., .004, ln ) );
-	if ( uFold.x > 0. ) clothShade *= mix( .8, 1.04, smoothstep( .0, .5, crease ) );
-	if ( ! gl_FrontFacing ) { diffuseColor.rgb *= .45; }`,
+	if ( uFold.x > 0. ) clothShade *= 1. - .3 * min( 1., dip );
+	if ( ! gl_FrontFacing ) { diffuseColor.rgb *= .66; }`,
       )
       .replace(
         "#include <normal_fragment_maps>",

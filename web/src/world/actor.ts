@@ -294,7 +294,7 @@ export class Actor {
       // from about ten the lids rest lower and the brows do less
       const old = Math.min(1, (this.child.age - 9) / 4);
       for (const s of ["Left", "Right"]) {
-        want["eyeBlink" + s] = Math.max(want["eyeBlink" + s] ?? 0, (m === "wonder" ? 0.05 : 0.17) * old);
+        want["eyeBlink" + s] = Math.max(want["eyeBlink" + s] ?? 0, (m === "wonder" ? 0.03 : 0.09) * old);
         if (want["browOuterUp" + s]) want["browOuterUp" + s]! *= 1 - 0.6 * old;
       }
       if (want.browInnerUp) want.browInnerUp *= 1 - 0.45 * old;

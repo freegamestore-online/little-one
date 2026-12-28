@@ -63,7 +63,16 @@ export function eye(): { mat: MeshPhysicalMaterial; u: Record<string, IUniform> 
 	vec3 white = mix( vec3( .8, .76, .73 ), vec3( .74, .78, .84 ), uBlue );
 	float vein = texture2D( uGrain, vec2( ang * 9., a * .8 ) ).b;
 	white = mix( white, vec3( .72, .3, .27 ), smoothstep( .75, 1.5, a ) * ( .22 + .3 * uRed ) + uRed * .25 * smoothstep( .55, .8, vein ) );
-	diffuseColor.rgb = mix( iris, white, smoothstep( .95, 1.09, r ) );
+	// a grown iris: threads that run outwards, a paler ruff round the pupil, and colour that is never even
+	float th = texture2D( uGrain, vec2( ang * 21., r * .12 + .2 ) ).b, tl = texture2D( uGrain, vec2( ang * 3., .3 + r * .1 ) ).r;
+	vec3 grown = mix( uIris, uIris2, smoothstep( .75, .38, r + ( th - .5 ) * .35 ) * .75 );
+	grown = mix( vec3( dot( grown, vec3( .3, .5, .2 ) ) ), grown, .72 ) * ( .5 + .75 * th + .5 * ( tl - .5 ) ) * .95;
+	grown *= 1. - .8 * smoothstep( .74, 1.02, r );
+	grown *= .7 + .75 * smoothstep( .35, -.75, hit.y / sin( uSize ) );
+	grown = mix( grown, vec3( .003 ), pupil );
+	iris = mix( iris, grown, uDeep );
+	white = mix( white, vec3( .74, .7, .67 ) * ( 1. - .12 * smoothstep( .6, 1.3, a ) ), uDeep );
+	diffuseColor.rgb = mix( iris, white, smoothstep( mix( .95, .9, uDeep ), mix( 1.09, 1.12, uDeep ), r ) );
 	vec3 h = normalize( vHead );
 	float up = smoothstep( uLid + .02, uLid - .34, h.y );
 	float side = smoothstep( 1.02, .72, abs( h.x ) );
