@@ -142,7 +142,10 @@ export class Scene implements Stage {
       } else if (name === "phone" || name === "guitar" || name === "laptop") {
         const o = name === "phone" ? things.phone().group : name === "guitar" ? things.guitar() : things.laptop();
         o.userData.held = 1;
-        if (name === "guitar") o.scale.setScalar(0.62 + 0.24 * Math.min(1, H / 1.7));
+        if (name === "guitar") {
+          o.scale.setScalar(0.62 + 0.24 * Math.min(1, H / 1.7));
+          if (this.place!.pose === "chair") { this.place!.pose = "guitar"; this.w.go(this.place!.spot, "guitar", true); }
+        }
         if (name === "laptop") { o.userData.held = 0; o.position.copy(near(0, 0, H * 0.3)); }
         add(name, o);
       } else if (name === "backpack") {
@@ -355,7 +358,7 @@ export class Scene implements Stage {
       if (s.o.userData.held) {
         const face = w.facing(), root = w.actor!.root;
         this.hold(s.o, V(0, 0, 0));
-        if (s.name === "guitar") { s.o.position.copy(root.localToWorld(V(H * 0.1, H * 0.06, H * 0.1))); s.o.rotation.set(0, root.rotation.y, 1.15, "YXZ"); }
+        if (s.name === "guitar") { s.o.position.copy(root.localToWorld(V(-H * 0.13, H * 0.118, H * 0.085))); s.o.rotation.set(-0.12, root.rotation.y, -1.18, "YXZ"); }
         else {
           s.o.position.addScaledVector(face, s.name === "phone" ? 0.012 : 0.02).add(V(0, H * 0.012, 0));
           const eye = w.spotOf("head");
