@@ -8,7 +8,7 @@ const pale = (c: string, k: number) => {
   const n = parseInt(c.slice(1), 16);
   return "#" + [16, 8, 0].map((s) => Math.round(((n >> s) & 255) * (1 - k) + 246 * k).toString(16).padStart(2, "0")).join("");
 };
-const socks = (color: string): Cut => ({ neck: 0, arm: -1, leg: 9, from: 1.72, loose: 0.0022, color, rib: color });
+const socks = (color: string, stripe: string): Cut => ({ neck: 0, arm: -1, leg: 9, from: 1.72, loose: 0.0022, color, color2: stripe, pattern: 1, rib: stripe });
 const shoes = (color: string): Cut => ({ neck: 0, arm: -1, leg: 9, from: 1.93, loose: 0.006, color, rib: "#f1efe9", soft: 1 });
 const jeans: Partial<Cut> = { color: "#3f5470", color2: "#8fa3bd", pattern: 4 };
 
@@ -25,7 +25,7 @@ export function wear(age: number, what: Outfit, t: Taste): Cut[] {
   if (what === "night") return [{ neck: 1.02, low: 0.04, arm: 1.9, leg: 0.16, loose: 0.013 + 0.012 * big, color: pale(main, 0.55), color2: main, pattern: age < 10 ? 3 : 1, rib: main, over: 1 }, { neck: 0.4, arm: 0, leg: 1.8, loose: 0.014 + 0.012 * big, color: pale(main, 0.55), color2: main, pattern: age < 10 ? 3 : 1, rib: main }];
   if (age >= 11) return older(age, what, t);
   const under: Cut = { neck: 0.4, arm: 0, leg: 1.86, loose: 0.012 + 0.012 * big, color: "#3f5470", ...jeans, rib: "#3f5470" };
-  const feet = what === "out" ? shoes(second) : socks(pale(second, 0.6));
+  const feet = what === "out" ? shoes(second) : socks(pale(second, 0.6), pale(second, 0.25));
   return [under, { neck: 1.02, low: 0.03, arm: what === "out" ? 1.92 : 0.62, leg: 0.16, loose: 0.012 + 0.008 * big, color: main, color2: pale(main, 0.65), pattern: what === "out" ? 0 : pattern === 3 ? 1 : pattern, rib: second, over: 1 }, feet];
 }
 
@@ -34,7 +34,7 @@ function older(age: number, what: Outfit, t: Taste): Cut[] {
   const { main } = t, year = Math.floor(age) + t.hair + t.pattern;
   const [c1, c2] = ([["#3d4f68", "#8299b5"], ["#23282f", "#4b535e"], ["#5b7391", "#a9bcd0"]] as const)[year % 3]!;
   const legs: Cut = { neck: 0.4, arm: 0, leg: 1.97, loose: 0.012, folds: 0.003, color: c1, color2: c2, rib: c1, pattern: 4 };
-  const feet = what === "out" ? { ...shoes("#e9e7e1"), sneaker: true } : socks("#e4e2dc");
+  const feet = what === "out" ? { ...shoes("#e9e7e1"), sneaker: true } : socks("#d9d8d3", pale(main, 0.3));
   const kind = what === "doctor" ? 2 : what === "out" ? 0 : year % 3;
   const top: Cut = kind === 2
     ? { neck: 1.05, low: -0.05, arm: 0.86, leg: 0.3, loose: 0.026, folds: 0.005, color: pale(main, 0.62), rib: pale(main, 0.55), over: 1 }
