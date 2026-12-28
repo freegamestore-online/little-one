@@ -35,9 +35,9 @@ export default defineConfig({
         ],
       },
       manifest: {
-        name: "APPNAME",
-        short_name: "APPNAME",
-        description: "APPNAME — free forever",
+        name: "Little One",
+        short_name: "Little One",
+        description: "Little One — free forever",
         start_url: "/",
         display: "standalone",
         background_color: "#ffffff",
