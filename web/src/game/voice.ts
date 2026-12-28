@@ -52,16 +52,25 @@ export class Voice {
   private async one(text: string, turn: number): Promise<void> {
     const words = spoken(text, this.name), id = clipOf(words);
     if (this.have?.has(id)) {
-      const el = (this.el ??= new window.Audio());
-      const ok = await new Promise<boolean>((done) => {
-        el.onended = el.onpause = () => done(true);
-        el.onerror = () => done(false);
-        el.src = `/voice/${id}.mp3`;
-        el.play().catch(() => done(false));
-      });
-      if (ok || turn !== this.turn) return;
+      const clip = await this.clip(id);
+      if (turn !== this.turn) return;
+      if (clip) {
+        const el = (this.el ??= new window.Audio());
+        const ok = await new Promise<boolean>((done) => {
+          el.onended = el.onpause = () => done(true);
+          el.onerror = () => done(false);
+          el.src = clip;
+          el.play().catch(() => done(false));
+        });
+        URL.revokeObjectURL(clip);
+        if (ok || turn !== this.turn) return;
+      }
     }
     await this.device(words);
+  }
+  /** Fetched whole, so that it can be kept for when there's no internet. */
+  private async clip(id: string): Promise<string | null> {
+    try { const r = await fetch(`/voice/${id}.mp3`); return r.ok ? URL.createObjectURL(await r.blob()) : null; } catch { return null; }
   }
   private device(words: string): Promise<void> {
     return new Promise((done) => {
