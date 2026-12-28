@@ -61,7 +61,7 @@ const LIGHT = THREE.ShaderChunk.lights_physical_pars_fragment
 	float lit = saturate( rawDot( geometryNormal, directLight.direction ) * .65 + .35 );
 	vec3 hairLight = directLight.color * lit;`,
   )
-  .replace("reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;", "reflectedLight.directSpecular += hairLight * ( vec3( s1 * .045 ) + s2 * .32 * uSoft * material.diffuseColor ) * uShine;")
+  .replace("reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;", "reflectedLight.directSpecular += hairLight * ( vec3( s1 * .045 * uSoft * uSoft ) + s2 * .32 * uSoft * material.diffuseColor ) * uShine;")
   .replace("reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );", "reflectedLight.directDiffuse += hairLight * diffuseBRDF;");
 
 export function hairStuff(color: THREE.Color, down = 0, fine = false, soft = 1) {
@@ -69,6 +69,7 @@ export function hairStuff(color: THREE.Color, down = 0, fine = false, soft = 1) 
   const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.55, side: THREE.DoubleSide, alphaToCoverage: !down, transparent: !!down, depthWrite: !down, opacity: 1 - down, specularIntensity: 0.25 });
   const u = { uSheet: { value: strands(fine) }, uShine: { value: 1 }, uWetH: { value: 0 }, uSoft: { value: soft } };
   m.userData.u = u;
+  m.customProgramCacheKey = () => `hair ${!!down} ${fine}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
@@ -159,7 +160,7 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
   const spec = {
     fuzz: { n: 6500, seg: 3, wide: 0.0046, lift: 0.16, out: 0.0012, curl: 0 },
     wisps: { n: 2400, seg: 6, wide: 0.0055, lift: 0.22, out: 0.003, curl: 0.1 },
-    short: { n: grown ? 4200 : 2600, seg: 7, wide: grown ? 0.0044 : 0.0062, lift: 0.2, out: 0.005, curl: 0.05 },
+    short: { n: grown ? 7000 : 2600, seg: 7, wide: grown ? 0.0027 : 0.0062, lift: 0.2, out: 0.005, curl: 0.05 },
     bob: { n: 2500, seg: 14, wide: 0.0088, lift: 0.2, out: 0.008, curl: 0.04 },
     tied: { n: 2300, seg: 14, wide: 0.0085, lift: 0.1, out: 0.0035, curl: 0.03 },
     curls: { n: grown ? 2300 : 2500, seg: grown ? 28 : 22, wide: 0.0062, lift: 0.6, out: 0.02, curl: 1 },
@@ -223,7 +224,7 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
       const sx = Math.sign(root.x - part + (grown ? (rnd() - 0.5) * 0.03 + 0.03 * Math.sin((root.z / b) * 9) : (rnd() - 0.5) * 0.14) * b) || 1;
       const top = Math.max(0, rad.y);
       flow.set(sx * (0.9 * top + 0.1), -0.55, rad.z > 0.2 ? -0.6 * (1 - top * 0.4) : -0.05);
-      if (grown && bob) { flow.z = rad.z > 0.2 ? -0.22 : -0.12 - 0.5 * Math.max(0, -rad.z); if (rad.z > 0.45) flow.y = -0.2; }
+      if (grown && bob) { flow.z = rad.z > 0.2 ? 0.3 : rad.z > -0.1 ? 0.12 : -0.12 - 0.5 * Math.max(0, -rad.z); if (rad.z > 0.45) flow.y = -0.2; }
       flow.addScaledVector(rad, -flow.dot(rad)).normalize();
     } else {
       // forward over the brow, a little to one side
@@ -264,7 +265,7 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
       const l = rad.length();
       rad.divideScalar(l);
       side.crossVectors(dir, rad).normalize();
-      const ww = wide * (cut.style === "curls" ? 0.8 : 1 - 0.45 * f * f) * 0.5 * (edge ? Math.min(1, 0.12 + (f * L) / (b * 0.32)) : 1);
+      const ww = wide * (cut.style === "curls" ? 0.8 : 1 - 0.45 * f * f) * 0.5 * (grown && !loose ? Math.min(1, 0.2 + (f * L) / (b * 0.22)) : 1) * (edge ? Math.min(1, 0.12 + (f * L) / (b * 0.32)) : 1);
       const cx = coil ? Math.sin(ph + f * L * turns / Math.sqrt(big)) * coil : 0, cy = coil ? Math.cos(ph + f * L * turns / Math.sqrt(big)) * coil : 0;
       const ao = cut.style === "fuzz" || cut.style === "wisps" ? Math.min(1, cover * cover * 0.9 + 0.08) * (1 - 0.6 * f * f) : Math.min(1, 0.35 + 0.35 * layer + 0.5 * f + (sitting ? 0.2 : 0));
       for (const e2 of [-1, 1]) {
@@ -291,7 +292,7 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
       const min = far[cell(A)]! + lift;
       // the face stays clear
       if (bob && !small && A.z > b * 0.2 && A.y < b * clear) {
-        const free = (c.age >= 10 ? 0.92 + 0.34 * layer : 1) * b * ((grown ? 0.4 : 0.62) + (grown ? 0.52 : 0.62) * Math.min(1, (b * clear - A.y) / (b * 0.5)));
+        const free = (c.age >= 10 ? 0.8 + 0.42 * layer : 1) * b * ((grown ? 0.4 : 0.62) + (grown ? 0.52 : 0.62) * Math.min(1, (b * clear - A.y) / (b * 0.5)));
         if (Math.abs(A.x) < free) { q.x = Math.sign(A.x || 1) * (Math.abs(A.x) * 0.4 + free * 0.6); A.x = q.x - mid.x; }
       }
       // the ends hang in, they do not fly
@@ -313,6 +314,41 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
       dir.copy(flow);
     }
   }
+  // the fine short hairs that every hairline has
+  if (grown && !coiled)
+    for (let h = 0, tries = 0; h < (sitting ? 500 : tied ? 2600 : 1500) && tries < 60000; tries++) {
+      const [t, u, v] = pick(), w = 1 - u - v, [i, j, k] = [ix[t]!, ix[t + 1]!, ix[t + 2]!];
+      const cover = (mk[i * 4 + 3]! * w + mk[j * 4 + 3]! * u + mk[k * 4 + 3]! * v) / 255;
+      if (cover < 0.05 || cover > 0.62) continue;
+      h++;
+      q.set(0, 0, 0).addScaledVector(A.fromArray(P, i * 3), w).addScaledVector(A.fromArray(P, j * 3), u).addScaledVector(A.fromArray(P, k * 3), v);
+      rad.copy(q).sub(mid).normalize();
+      const sx = Math.sign(q.x - b * 0.35) || 1, top = Math.max(0, rad.y);
+      if (tied) flow.copy(tie).sub(q).normalize();
+      else if (sitting) flow.copy(rad).sub(crown);
+      else flow.set(sx * (0.9 * top + 0.1), -0.45, -0.5);
+      flow.x += (rnd() - 0.5) * 0.5; flow.y += (rnd() - 0.5) * 0.35; flow.z += (rnd() - 0.5) * 0.3;
+      const L = b * (tied ? 0.55 : 0.4) * (0.4 + 0.8 * rnd()) * (0.5 + cover), seg = 4, base = pos.length / 3, u0 = rnd() * 0.85, shade = 0.15 + 0.5 * rnd(), wide = (tied ? 0.00075 : 0.0011) * Math.sqrt(big) * (0.6 + 0.8 * rnd()), up = (tied ? 0.0002 : 0.0006) + (tied ? 0.0006 : 0.0012) * rnd();
+      for (let g = 0; g <= seg; g++) {
+        const f = g / seg;
+        rad.copy(q).sub(mid).normalize();
+        dir.copy(flow).addScaledVector(rad, -flow.dot(rad)).normalize();
+        side.crossVectors(dir, rad).normalize();
+        const ww = wide * (0.35 + 0.65 * Math.sin(Math.PI * (0.12 + 0.76 * f)));
+        for (const e2 of [-1, 1]) {
+          pos.push(q.x + side.x * ww * e2 - headJ.x, q.y + side.y * ww * e2 - headJ.y, q.z + side.z * ww * e2 - headJ.z);
+          nor.push(rad.x + side.x * e2 * 0.45, rad.y + side.y * e2 * 0.45, rad.z + side.z * e2 * 0.45);
+          alo.push(dir.x, dir.y, dir.z);
+          str.push(e2 < 0 ? u0 : u0 + 0.08, 0.2 + f * 0.45, shade, tied ? 0.5 : 0.65);
+        }
+        if (g === seg) break;
+        idx.push(base + g * 2, base + g * 2 + 1, base + g * 2 + 2, base + g * 2 + 1, base + g * 2 + 3, base + g * 2 + 2);
+        q.addScaledVector(dir, L / seg);
+        A.copy(q).sub(mid);
+        const min = far[cell(A)]! + up * (0.4 + f * 2), ll = A.length();
+        if (ll < min) q.copy(mid).addScaledVector(A, min / ll);
+      }
+    }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
