@@ -1,3 +1,4 @@
+import { fit } from "./drape";
 import * as THREE from "three";
 import { geometry, type Kit } from "./child";
 import { joint } from "./shape";
@@ -55,10 +56,9 @@ export function coords(kit: Kit, rest: Float32Array, s: Smooth, p: Float32Array)
     }
     v.set(Math.abs(p[i * 3]!), p[i * 3 + 1]!, p[i * 3 + 2]!);
     const up = (v.y - hip.y) / (neck.y - hip.y);
-    let a = along(sho, elb);
-    if (a > 1 || along(elb, wri) > 0) a = Math.max(1, 1 + along(elb, wri));
-    let l = along(hip, kne);
-    if (l > 1 || along(kne, ank) > 0) l = Math.max(1, 1 + along(kne, ank));
+    // round a joint the two halves of a limb run into each other, so that hems and stripes stay level there
+    const join = (x: number, y: number) => x + (y - x) * THREE.MathUtils.smoothstep((x + y) / 2, 0.75, 1.25);
+    let a = join(along(sho, elb), 1 + along(elb, wri)), l = join(along(hip, kne), 1 + along(kne, ank));
     if (l > 1.9 && v.z - ank.z > 0) l = Math.max(l, 2 + (v.z - ank.z) / Math.max(0.001, toe.z - ank.z));
     if (wa < 0.35) a = -1;
     if (wl < 0.35) l = -1;
@@ -87,11 +87,11 @@ function limb(p: Float32Array, coord: Float32Array, k: 1 | 2, at: THREE.Vector3[
   return at.map((a) => new THREE.Vector4(a.x, a.y, a.z, sum / Math.max(1, n)));
 }
 
-export function cloth(kit: Kit, rest: Float32Array, c: Cut, tall: number, age: number) {
-  const { d, tights: s } = kit;
-  const p = run(s, rest);
+/** The pattern of a garment, before it hangs: where its points lie round the body, and which triangles belong to it. */
+export function sew(kit: Kit, rest: Float32Array, c: Cut, over?: Float32Array) {
+  const s = kit.tights, bare = run(s, rest), p = over ?? bare, slim = !!over;
   const n = lean(s, p);
-  const { coord, at, hip, arm, leg, round } = coords(kit, rest, s, p);
+  const { coord, at, hip, arm, leg, round } = coords(kit, rest, s, bare);
   const out = p.slice();
   const top = c.low !== undefined;
   if (c.folds && c.leg > 1.5) {
@@ -105,7 +105,7 @@ export function cloth(kit: Kit, rest: Float32Array, c: Cut, tall: number, age: n
     if (a > 0) give *= a > c.arm - 0.25 && c.arm > 1.5 ? 0.45 : c.folds ? 0.2 + 0.5 * THREE.MathUtils.smoothstep(a, 0.05, 0.6) : 0.85;
     if (l > 2) give *= 0.35;
     // trousers are tucked away under what hangs over them
-    if (c.neck < 0.6 && c.leg > 1 && a < 0) give *= 0.25 + 0.75 * (1 - THREE.MathUtils.smoothstep(up, -0.12, 0.06));
+    if (c.neck < 0.6 && c.leg > 1 && a < 0) give *= 0.25 + 0.75 * (1 - THREE.MathUtils.smoothstep(up, slim ? 0.08 : -0.12, slim ? 0.24 : 0.06));
     // close at the collar and the shoulders, loose below
     if (a < 0.3) give *= 1 - 0.85 * THREE.MathUtils.smoothstep(up, c.neck - 0.32, c.neck - 0.02);
     const wav = (Math.sin(p[i * 3]! * 61 + p[i * 3 + 1]! * 23) + Math.sin(p[i * 3 + 1]! * 47 - p[i * 3 + 2]! * 71)) * 0.12 * c.loose;
@@ -113,12 +113,13 @@ export function cloth(kit: Kit, rest: Float32Array, c: Cut, tall: number, age: n
     coord[i * 4 + 3] = give;
   }
   // Cloth bridges hollows instead of following them.
-  relax(s, out, p, n, Math.round(3 + c.loose * 500) + (c.soft && !c.from ? 90 : 0));
-  if (c.neck < 0.6 && c.leg > 1) for (let i = 0; i < s.n; i++) { const t = THREE.MathUtils.smoothstep(coord[i * 4]!, -0.08, 0.05) * (coord[i * 4 + 2]! > 0.2 ? 0 : 1); for (let k = 0; k < 3; k++) out[i * 3 + k] = out[i * 3 + k]! * (1 - t) + (p[i * 3 + k]! + n[i * 3 + k]! * 0.002) * t; }
+  relax(s, out, p, n, Math.round(3 + c.loose * 500) + (c.soft && !c.from ? 90 : 0) + (slim && !top ? 260 : 0));
+  if (c.neck < 0.6 && c.leg > 1) for (let i = 0; i < s.n; i++) { const t = (slim ? THREE.MathUtils.smoothstep(coord[i * 4]!, 0.12, 0.26) : THREE.MathUtils.smoothstep(coord[i * 4]!, -0.08, 0.05)) * (coord[i * 4 + 2]! > 0.2 ? 0 : 1); for (let k = 0; k < 3; k++) out[i * 3 + k] = out[i * 3 + k]! * (1 - t) + (p[i * 3 + k]! + n[i * 3 + k]! * 0.002) * t; }
+  if (slim) relax(s, out, p, n, 12);
   if (top) hang(s.n, out, coord, at as number[], hip.y, c.loose);
   if (c.folds) {
-    if (c.leg > 1.5) straight(s.n, out, p, coord, 2, leg, [[0.1, 1.42], [0.5, 1.24], [1, 1.1], [1.5, 1.08], [2.2, 1.1]]);
-    if (c.arm > 0.5) straight(s.n, out, p, coord, 1, arm, c.arm > 1.5 ? [[0.1, 1.16], [0.45, 1.24], [1, 1.32], [1.6, 1.36], [1.8, 1.25]] : [[0.1, 1.18], [0.5, 1.36], [1, 1.55]]);
+    if (c.leg > 1.5) straight(s.n, out, p, coord, 2, leg, slim ? [[0.1, 1.44], [0.5, 1.3], [1, 1.14], [1.5, 1.08], [2.2, 1.06]] : [[0.1, 1.42], [0.5, 1.24], [1, 1.1], [1.5, 1.08], [2.2, 1.1]]);
+    if (c.arm > 0.5) straight(s.n, out, p, coord, 1, arm, slim ? (c.arm > 1.5 ? [[0.1, 1.1], [0.5, 1.14], [1, 1.17], [1.6, 1.16], [1.8, 1.08]] : [[0.1, 1.14], [0.5, 1.26], [1, 1.36]]) : c.arm > 1.5 ? [[0.1, 1.16], [0.45, 1.24], [1, 1.32], [1.6, 1.36], [1.8, 1.25]] : [[0.1, 1.18], [0.5, 1.36], [1, 1.55]]);
     relax(s, out, p, n, 5);
   }
   if (c.band) {
@@ -136,27 +137,42 @@ export function cloth(kit: Kit, rest: Float32Array, c: Cut, tall: number, age: n
     if (a > 0 && c.arm > 1.5) t = Math.max(t, 1 - THREE.MathUtils.smoothstep(c.arm - a, 0.04, 0.3));
     if (t > 0) for (let k = 0; k < 3; k++) out[i * 3 + k] = out[i * 3 + k]! * (1 - t) + (p[i * 3 + k]! + n[i * 3 + k]! * (0.0022 + 0.07 * c.loose + (c.over ?? 0) * 0.0008)) * t;
   }
-  const nn = lean(s, out);
-  const geo = geometry(d, s, out, nn);
-  const co = new Float32Array(s.r * 4);
-  for (let r = 0; r < s.r; r++) for (let k = 0; k < 4; k++) co[r * 4 + k] = coord[s.of[r]! * 4 + k]!;
-  geo.setAttribute("aAt", new THREE.BufferAttribute(co, 4));
-  geo.setAttribute("aRest", new THREE.BufferAttribute((geo.attributes.position!.array as Float32Array).slice(), 3));
-  // Leave out what the cut removes, so that nothing hidden is drawn.
-  const keep: number[] = [];
-  const gone = (r: number) => {
-    const [u, a, l] = [co[r * 4]!, co[r * 4 + 1]!, co[r * 4 + 2]!];
-    return (a > c.arm + 0.05 || (c.from !== undefined && l < c.from - 0.05) || l > c.leg + 0.05 || (c.low !== undefined && a < 0 && u < c.low - 0.05) || (a < 0.2 && u > c.neck + 0.12));
+  const keep: number[] = [], more = slim ? 0.11 : 0.05;
+  const gone = (i: number) => {
+    const [u, a, l] = [coord[i * 4]!, coord[i * 4 + 1]!, coord[i * 4 + 2]!];
+    return (a > c.arm + more || (c.from !== undefined && l < c.from - 0.05) || l > c.leg + (slim ? 0.08 : 0.05) || (c.low !== undefined && a < 0 && u < c.low - more) || (a < 0.2 && u > c.neck + 0.12));
   };
-  for (let t = 0; t < s.index.length; t += 3) {
-    const [a, b, e] = [s.index[t]!, s.index[t + 1]!, s.index[t + 2]!];
-    if (gone(a) && gone(b) && gone(e)) continue;
-    keep.push(a, b, e);
-  }
-  geo.setIndex(keep);
-  const mat = fabric(c, tall, age, [c.from ?? -9, ...at.slice(1)], arm, leg, round);
-  return { geo, mat, shade: shadow(mat.userData.u), hood: c.hood ? hood(out, coord, at as number[], c.neck, d.bones.indexOf("spine_03")) : undefined };
+  // Leave out what the cut removes, so that nothing hidden is drawn.
+  for (let t = 0; t < s.index.length; t += 3) if (!(gone(s.of[s.index[t]!]!) && gone(s.of[s.index[t + 1]!]!) && gone(s.of[s.index[t + 2]!]!))) keep.push(t / 3);
+  return { p: bare, out, coord, at, arm, leg, round, keep };
 }
+
+export function cloth(kit: Kit, rest: Float32Array, c: Cut, tall: number, age: number) {
+  const { d, tights: s } = kit;
+  const { p, out, coord, at, arm, leg, round, keep: tris } = sew(kit, rest, c);
+  // teenagers' clothes have real folds, worked out beforehand
+  const kind = age < 11 || !c.folds ? -1 : c.low === undefined ? (c.leg > 1.5 && c.neck < 0.6 ? 2 : -1) : c.arm > 1.5 ? 0 : c.arm > 0.5 ? 1 : -1, g = kit.draped?.[kind];
+  let geo: THREE.BufferGeometry, lay = out as Float32Array<ArrayBuffer>;
+  if (g) { const o = fit(kit, g, p, coord, tall); geo = o; lay = o.userData.coarse as Float32Array<ArrayBuffer>; }
+  else {
+    const nn = lean(s, out);
+    geo = geometry(d, s, out, nn);
+    const co = new Float32Array(s.r * 4);
+    for (let r = 0; r < s.r; r++) for (let k = 0; k < 4; k++) co[r * 4 + k] = coord[s.of[r]! * 4 + k]!;
+    geo.setAttribute("aAt", new THREE.BufferAttribute(co, 4));
+    geo.setAttribute("aRest", new THREE.BufferAttribute((geo.attributes.position!.array as Float32Array).slice(), 3));
+    geo.setIndex(tris.flatMap((t) => [s.index[t * 3]!, s.index[t * 3 + 1]!, s.index[t * 3 + 2]!]));
+  }
+  const mat = fabric(c, tall, age, [c.from ?? -9, ...at.slice(1)], arm, leg, round, !!g);
+  return { geo, mat, shade: shadow(mat.userData.u, !!g), hood: c.hood ? hood(lay, coord, at as number[], c.neck, d.bones.indexOf("spine_03")) : undefined };
+}
+
+/** How much each part of a draped garment has gone from its standing folds to its sitting ones: left and right arm, left and right leg. */
+const SIT = `attribute vec3 aSit, aSitN; uniform vec4 uSit;
+float sitting() {
+	float left = step( 0., aRest.x ), arm = mix( uSit.y, uSit.x, left ), leg = mix( uSit.w, uSit.z, left ), all = .5 * ( uSit.z + uSit.w );
+	return aAt.y > 0. ? mix( all, arm, smoothstep( .1, .6, aAt.y ) ) : mix( all, leg, smoothstep( .05, .4, aAt.z ) );
+}`;
 
 /** Sleeves and trouser legs are sewn as tubes: they keep their width where the limb inside is thin. */
 function straight(n: number, out: Float32Array, p: Float32Array, coord: Float32Array, k: 1 | 2, at: THREE.Vector4[], wide: [number, number][]) {
@@ -263,17 +279,18 @@ const EDGE = `
 	if ( ln < 0. ) discard;`;
 
 /** Shadows are cut the same way as the cloth. */
-function shadow(u: Record<string, THREE.IUniform>) {
+function shadow(u: Record<string, THREE.IUniform>, draped = false) {
   const m = new THREE.MeshDepthMaterial();
+  m.customProgramCacheKey = () => (draped ? "draped shadow" : "cloth shadow");
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uCut: u.uCut, uAt: u.uAt });
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aAt; attribute vec3 aRest; varying vec4 vAt; varying vec3 vRest;").replace("#include <uv_vertex>", "vAt = aAt; vRest = aRest;");
+    Object.assign(s.uniforms, { uCut: u.uCut, uAt: u.uAt, uSit: u.uSit });
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aAt; attribute vec3 aRest; varying vec4 vAt; varying vec3 vRest;" + (draped ? SIT : "")).replace("#include <uv_vertex>", "vAt = aAt; vRest = aRest;").replace("#include <begin_vertex>", draped ? "vec3 transformed = mix( position, aSit, sitting() );" : "#include <begin_vertex>");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec4 vAt; varying vec3 vRest; uniform vec4 uCut, uAt;").replace("#include <map_fragment>", EDGE);
   };
   return m;
 }
 
-export function fabric(c: Cut, tall: number, _age: number, at: number[], arm: THREE.Vector4[], leg: THREE.Vector4[], round: number) {
+export function fabric(c: Cut, tall: number, _age: number, at: number[], arm: THREE.Vector4[], leg: THREE.Vector4[], round: number, draped = false) {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.9, side: THREE.DoubleSide, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(c.color).lerp(new THREE.Color(1, 1, 1), 0.4), specularIntensity: 0.3 });
   const u = {
     uCut: { value: new THREE.Vector4(c.neck, c.low ?? -9, c.arm, c.leg) },
@@ -288,14 +305,18 @@ export function fabric(c: Cut, tall: number, _age: number, at: number[], arm: TH
     uArm: { value: arm },
     uRound: { value: round },
     uLeg: { value: leg },
-    uFold: { value: new THREE.Vector4(c.folds ?? 0, c.hood ? 1 : 0, c.sneaker ? 1 : 0, c.band ? 1 : 0) },
+    uSit: { value: new THREE.Vector4() },
+    uFold: { value: new THREE.Vector4((c.folds ?? 0) * (draped ? 0.22 : 1), c.hood ? 1 : 0, c.sneaker ? 1 : 0, c.band ? 1 : 0) },
   };
   m.userData.u = u;
+  m.customProgramCacheKey = () => (draped ? "draped" : "cloth");
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aAt; attribute vec3 aRest; varying vec4 vAt; varying vec3 vRest; varying vec3 vRestN;")
-      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvAt = aAt; vRest = aRest; vRestN = normal;");
+      .replace("#include <common>", "#include <common>\nattribute vec4 aAt; attribute vec3 aRest; varying vec4 vAt; varying vec3 vRest; varying vec3 vRestN;" + (draped ? SIT : ""))
+      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvAt = aAt; vRest = aRest; vRestN = normal;")
+      .replace("#include <beginnormal_vertex>", draped ? "float sat = sitting(); vec3 objectNormal = mix( normal, aSitN, sat );" : "#include <beginnormal_vertex>")
+      .replace("#include <begin_vertex>", draped ? "vec3 transformed = mix( position, aSit, sat );" : "#include <begin_vertex>");
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",

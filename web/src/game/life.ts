@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { kit } from "../world/child";
+import { unpack } from "../world/drape";
 import { parse } from "../world/shape";
 import { World, type Part } from "../world/world";
 import { Audio } from "./audio";
@@ -88,7 +89,10 @@ export class Life {
     if (this.scene) { this.raf = requestAnimationFrame(this.frame); return; }
     try {
       if (!canDraw()) { this.words(); return; }
+      const folds = fetchFolds();
       const body = await fetchBody((k) => { this.got = k; this.tell(); });
+      const shapes = kit(parse(body));
+      shapes.draped = unpack(await folds, shapes.tights.n);
       if (gone()) return;
       const phone = Math.min(screen.width, screen.height) < 600;
       this.ratio = Math.min(window.devicePixelRatio || 1, phone ? 2 : 1.75);
@@ -96,7 +100,7 @@ export class Life {
       this.weak = soft(gl.getContext());
       if (this.weak) this.ratio = 0.5;
       gl.setPixelRatio(this.ratio);
-      this.world = new World(gl, kit(parse(body)), !phone && !this.weak);
+      this.world = new World(gl, shapes, !phone && !this.weak);
       if (this.weak) gl.shadowMap.enabled = false;
       this.scene = new Scene(this.world);
       this.scene.voice = () => this.audio.level();
@@ -274,6 +278,16 @@ function canDraw(): boolean {
 function soft(g: WebGLRenderingContext | WebGL2RenderingContext): boolean {
   const x = g.getExtension("WEBGL_debug_renderer_info");
   return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ""));
+}
+/** The folds of the teenagers' clothes. Without them the clothes are plainer, so trouble here stops nothing. */
+async function fetchFolds(): Promise<ArrayBuffer> {
+  try {
+    const r = await fetch(`${import.meta.env.BASE_URL}cloth.bin`, { signal: AbortSignal.timeout(20_000) });
+    if (r.ok) return await r.arrayBuffer();
+  } catch {
+    // The plain clothes do.
+  }
+  return new ArrayBuffer(0);
 }
 /** The body, with news about how much has come. */
 async function fetchBody(on: (k: number) => void): Promise<ArrayBuffer> {
