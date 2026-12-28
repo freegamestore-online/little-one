@@ -1,8 +1,12 @@
 node_modules
 dist
+dist-tryout
 .vite
 *.local
 .DS_Store
+
+# Made by the build
+web/public/body.bin
 
 # TypeScript incremental build cache
 *.tsbuildinfo
