@@ -101,8 +101,8 @@ float skinGloss, skinShade;`,
 	sk = mix( sk, lipCol, lips * .8 );
 	sk = mix( sk, mix( sk, vec3( .93, .72, .68 ), .35 ) * 1.04, nails );
 	// hair just under or just out of the skin
-	float scalp = smoothstep( .1, .9, vMk2.w );
-	sk = mix( sk, uHair, scalp * uFuzz * ( .72 + .5 * ( g3.b - .5 ) ) );
+	float scalp = smoothstep( .1, mix( .9, .4, step( .9, uFuzz ) ), vMk2.w );
+	sk = mix( sk, uHair, scalp * uFuzz * ( mix( .72, .9, step( .9, uFuzz ) ) + .5 * ( g3.b - .5 ) ) );
 	float muck = smoothstep( 1.05 - uDirt, 1.35 - uDirt, g1.r * .7 + g2.r * .5 );
 	sk = mix( sk, vec3( .16, .1, .06 ), muck * .5 );
 	diffuseColor.rgb = sk;

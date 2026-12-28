@@ -143,7 +143,7 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
   for (let t = 0; t < ix.length; t += 3) {
     const [i, j, k] = [ix[t]!, ix[t + 1]!, ix[t + 2]!];
     const w = (mk[i * 4 + 3]! + mk[j * 4 + 3]! + mk[k * 4 + 3]!) / 765;
-    if (w < 0.25 || P[i * 3 + 1]! < e[1] - b * 0.95) continue;
+    if (w < (cut.style === "bob" || cut.style === "curls" || (cut.style === "tied" && c.age >= 10) ? 0.1 : 0.25) || P[i * 3 + 1]! < e[1] - b * 0.95) continue;
     A.fromArray(P, i * 3); B.fromArray(P, j * 3).sub(A); C.fromArray(P, k * 3).sub(A);
     sum += (B.cross(C).length() / 2) * w;
     tri.push(t);
@@ -155,17 +155,19 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
     fuzz: { n: 6500, seg: 3, wide: 0.0046, lift: 0.16, out: 0.0012, curl: 0 },
     wisps: { n: 2400, seg: 6, wide: 0.0055, lift: 0.22, out: 0.003, curl: 0.1 },
     short: { n: 2600, seg: 7, wide: 0.0062, lift: 0.2, out: 0.005, curl: 0.05 },
-    bob: { n: 1500, seg: 12, wide: 0.0105, lift: 0.2, out: 0.008, curl: 0.04 },
+    bob: { n: 2500, seg: 14, wide: 0.0088, lift: 0.2, out: 0.008, curl: 0.04 },
     tied: { n: 2300, seg: 14, wide: 0.0085, lift: 0.1, out: 0.0035, curl: 0.03 },
-    curls: { n: 1700, seg: 14, wide: 0.007, lift: 0.7, out: 0.02, curl: 1 },
+    curls: { n: 2500, seg: 22, wide: 0.0062, lift: 0.6, out: 0.02, curl: 1 },
   }[cut.style];
   const pos: number[] = [], nor: number[] = [], alo: number[] = [], str: number[] = [], idx: number[] = [];
   const n = new THREE.Vector3(), root = new THREE.Vector3(), dir = new THREE.Vector3(), q = new THREE.Vector3(), rad = new THREE.Vector3(), side = new THREE.Vector3(), flow = new THREE.Vector3();
   const crown = new THREE.Vector3(0.12, 0.72, -0.68).normalize();
   const sitting = cut.style === "fuzz" || cut.style === "wisps" || cut.style === "short";
+  const coiled = cut.style === "curls";
   const tied = cut.style === "tied", bob = cut.style === "bob";
   const tie = new THREE.Vector3(0, mid.y - b * 0.05, mid.z);
   tie.z -= far[cell(A.set(0, -0.05, -1))]! + b * 0.06;
+  if (c.age >= 10) tie.set(0, 0.42, -0.9).normalize().multiplyScalar(far[cell(tie)]! + b * 0.06).add(mid); // worn higher
   const tail = tied ? 620 : 0;
   for (let h = 0; h < spec.n + tail; h++) {
     const loose = h >= spec.n; // hair of the tail, from the tie down
@@ -190,14 +192,14 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
     flow.addScaledVector(rad, -flow.dot(rad)).normalize();
     const part = b * 0.35;
     // a few short hairs lie over the parting, and a tied head keeps a fringe
-    const front = rad.z > 0.18 && rad.y > 0.3;
-    const small = !loose && !sitting && (tied ? front && rnd() < 0.6 : cut.style === "bob" ? Math.abs(root.x - part) < b * 0.42 && rad.y > 0.45 && rnd() < 0.6 : rad.y > 0.3 && rnd() < 0.35);
+    const front = rad.z > 0.18 && rad.y > 0.3 && c.age < 10;
+    const small = !loose && !sitting && (tied ? (front && rnd() < 0.6) : cut.style === "bob" ? Math.abs(root.x - part) < b * 0.42 && rad.y > 0.45 && rnd() < 0.6 : rad.y > 0.3 && rnd() < 0.35);
     if (small) {
       if (tied || cut.style === "curls") { flow.x += Math.max(0, rad.z) * 0.8; flow.addScaledVector(rad, -flow.dot(rad)); }
       else flow.set((Math.sign(root.x - part) || 1) * 0.55, -0.1, -0.8).addScaledVector(rad, -rad.y * 0.1);
       flow.normalize();
     } else if (!sitting) {
-      const sx = Math.sign(root.x - part + (rnd() - 0.5) * b * 0.14) || 1;
+      const sx = Math.sign(root.x - part + (rnd() - 0.5) * b * (c.age >= 10 ? 0.34 : 0.14)) || 1;
       const top = Math.max(0, rad.y);
       flow.set(sx * (0.9 * top + 0.1), -0.55, rad.z > 0.2 ? -0.6 * (1 - top * 0.4) : -0.05);
       flow.addScaledVector(rad, -flow.dot(rad)).normalize();
@@ -208,7 +210,7 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
       flow.addScaledVector(rad, -flow.dot(rad)).normalize();
     }
     if (tied && !small) flow.copy(tie).sub(root).normalize();
-    const L = small ? b * (tied ? 1.0 : 0.75) * (0.7 + 0.5 * rnd()) : tied ? (loose ? b * 2.6 * (0.7 + 0.4 * rnd()) : root.distanceTo(tie) * 1.25) : bob ? b * 3.6 : long * (0.72 + 0.4 * rnd()) * (0.45 + 0.55 * cover) * (sitting && cut.style !== "fuzz" ? 0.35 + 0.8 * Math.max(0, Math.min(1, rad.y + 0.35)) : 1);
+    const L = small ? b * (tied ? 1.0 : 0.75) * (0.7 + 0.5 * rnd()) : tied ? (loose ? b * (c.age >= 10 ? 4.6 : 2.6) * (0.7 + 0.4 * rnd()) : root.distanceTo(tie) * 1.25) : bob ? b * 3.6 : long * (0.72 + 0.4 * rnd()) * (0.45 + 0.55 * cover) * (sitting && cut.style !== "fuzz" ? 0.35 + 0.8 * Math.max(0, Math.min(1, rad.y + 0.35)) : 1);
     dir.copy(n).multiplyScalar(spec.lift * (0.6 + 0.8 * rnd())).add(flow).normalize();
     dir.x += (rnd() - 0.5) * 0.35; dir.y += (rnd() - 0.5) * 0.25; dir.z += (rnd() - 0.5) * 0.35;
     dir.normalize();
@@ -218,13 +220,14 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
       n.set(0, 0, 0);
       dir.set((rnd() - 0.5) * 0.7, 0.25 + 0.3 * rnd(), -1).normalize();
     }
-    const seg = Math.max(3, Math.min(spec.seg, Math.ceil(L / 0.004) + 2));
+    const seg = Math.max(3, Math.min(spec.seg, Math.ceil(L / (coiled ? 0.0028 : 0.004)) + 2));
     const step = L / seg;
     const wide = spec.wide * Math.sqrt(big) * (0.7 + 0.6 * rnd()) * (cut.style === "short" ? Math.min(1, 0.5 + long * 14) : 1);
     q.copy(root).addScaledVector(n, -0.0006);
     const base = pos.length / 3;
     const u0 = rnd() * 0.6, u1 = u0 + 0.4, flip = rnd() < 0.5;
     const shade = rnd();
+    const edge = c.age >= 6 && !loose && cover < 0.8; // fine hairs along the hairline
     const ph = rnd() * 6.28, coil = spec.curl * (0.004 + 0.004 * rnd()) * Math.sqrt(big);
     const len2 = pos.length;
     for (let g = 0; g <= seg; g++) {
@@ -233,7 +236,7 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
       const l = rad.length();
       rad.divideScalar(l);
       side.crossVectors(dir, rad).normalize();
-      const ww = wide * (cut.style === "curls" ? 0.8 : 1 - 0.45 * f * f) * 0.5;
+      const ww = wide * (cut.style === "curls" ? 0.8 : 1 - 0.45 * f * f) * 0.5 * (edge ? Math.min(1, 0.12 + (f * L) / (b * 0.32)) : 1);
       const cx = coil ? Math.sin(ph + f * L * 520 / Math.sqrt(big)) * coil : 0, cy = coil ? Math.cos(ph + f * L * 520 / Math.sqrt(big)) * coil : 0;
       const ao = cut.style === "fuzz" || cut.style === "wisps" ? Math.min(1, cover * cover * 0.9 + 0.08) * (1 - 0.6 * f * f) : Math.min(1, 0.35 + 0.35 * layer + 0.5 * f + (sitting ? 0.2 : 0));
       for (const e2 of [-1, 1]) {
@@ -259,7 +262,7 @@ export function grow(c: Child, cut: Cut2, seed0 = 5): THREE.Mesh {
       const min = far[cell(A)]! + lift;
       // the face stays clear
       if (bob && !small && A.z > b * 0.2 && A.y < b * 0.62) {
-        const free = b * (0.62 + 0.62 * Math.min(1, (b * 0.62 - A.y) / (b * 0.5)));
+        const free = (c.age >= 10 ? 0.92 + 0.34 * layer : 1) * b * (0.62 + (c.age >= 10 ? 0.3 : 0.62) * Math.min(1, (b * 0.62 - A.y) / (b * 0.5)));
         if (Math.abs(A.x) < free) { q.x = Math.sign(A.x || 1) * (Math.abs(A.x) * 0.4 + free * 0.6); A.x = q.x - mid.x; }
       }
       if (loose) { const back = mid.z - b * 0.75 - layer * b * 0.25; if (q.y < mid.y - b && q.z > back) q.z = back; dir.copy(flow); continue; }
@@ -308,7 +311,8 @@ export class Brows {
     let seed = 3;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const age = c.age, b = c.size.between;
-    const count = Math.round(90 + 310 * Math.min(1, age / 7));
+    const old = Math.max(0, Math.min(1, (age - 8) / 5)); // brows settle lower and flatter, with finer and more hairs
+    const count = Math.round(90 + 310 * Math.min(1, age / 7) + 420 * old);
     const P = c.body.geometry.attributes.position!.array as Float32Array;
     const ix = c.kit.body.index;
     const at: number[] = [], w: number[] = [];
@@ -320,13 +324,13 @@ export class Brows {
       const x = Math.abs(P[r]!), y = P[r + 1]! - e[1];
       if (x < b * 1.05 && y > b * 0.08 && y < b * 0.75 && P[r + 2]! > e[2] - b * 0.35) near.push(t);
     }
-    const thick = 0.045 + 0.03 * Math.min(1, age / 12) + 0.02 * c.look.genes.male * Math.max(0, (age - 9) / 8);
-    const arch = 0.075;
+    const thick = 0.045 + 0.03 * Math.min(1, age / 12) + 0.02 * c.look.genes.male * Math.max(0, (age - 9) / 8) - 0.024 * old;
+    const arch = 0.075 - 0.028 * old * (0.4 + 0.6 * c.look.genes.male), rise = 0.36 - (0.045 + 0.03 * c.look.genes.male) * old;
     for (const side of [1, -1])
       for (let h = 0; h < count; h++) {
         const f = rnd() ** 0.9;
         const x = side * b * (0.2 + 0.62 * f);
-        const y = e[1] + b * (0.36 + arch * Math.sin(Math.min(1, f * 1.25) * Math.PI * 0.62) * 1.4 - 0.14 * Math.max(0, f - 0.6)) + (rnd() - 0.5) * 2 * b * thick * (1 - 0.65 * f);
+        const y = e[1] + b * (rise + arch * Math.sin(Math.min(1, f * 1.25) * Math.PI * 0.62) * 1.4 - 0.14 * Math.max(0, f - 0.6)) + (rnd() - 0.5) * 2 * b * thick * (1 - 0.65 * f - 0.25 * old * f * f) * (1 - 0.35 * old * Math.max(0, 1 - f * 5));
         // straight back onto the skin
         for (const t of near) {
           const i = ix[t]! * 3, j = ix[t + 1]! * 3, k = ix[t + 2]! * 3;
@@ -338,7 +342,7 @@ export class Brows {
           at.push(ix[t]!, ix[t + 1]!, ix[t + 2]!);
           w.push(u, v, 1 - u - v);
           const up = 1.1 - 1.5 * f;
-          this.hairs.push({ side, f, len: b * (0.075 + 0.05 * rnd()) * (1 - 0.3 * f), dir: new THREE.Vector3(side, up + (rnd() - 0.5) * 0.5, 0.1).normalize(), wide: b * (0.0032 + 0.0018 * rnd()) * (0.6 + 0.5 * Math.min(1, age / 8)) });
+          this.hairs.push({ side, f, len: b * (0.075 + 0.05 * rnd()) * (1 - 0.12 * old) * (1 - 0.3 * f), dir: new THREE.Vector3(side, up + (rnd() - 0.5) * 0.5, 0.1).normalize(), wide: b * (0.0032 + 0.0018 * rnd()) * (1 - 0.42 * old) * (0.6 + 0.5 * Math.min(1, age / 8)) });
           break;
         }
       }
@@ -352,7 +356,7 @@ export class Brows {
     for (let i = 0; i < n * 3; i++) ((si[i * 4] = 6), (sw[i * 4] = 1));
     g.setAttribute("skinIndex", new THREE.BufferAttribute(si, 4));
     g.setAttribute("skinWeight", new THREE.BufferAttribute(sw, 4));
-    const col = new THREE.Color(c.look.hair).multiplyScalar(1.1).lerp((c.skinU.uTone!.value as THREE.Color).clone().multiplyScalar(0.8), Math.max(0.22, 0.9 - age * 0.16));
+    const col = new THREE.Color(c.look.hair).multiplyScalar(1.1).lerp((c.skinU.uTone!.value as THREE.Color).clone().multiplyScalar(0.8), Math.max(0.22 + 0.16 * Math.min(1, Math.max(0, (age - 8) / 5)), 0.9 - age * 0.16));
     this.mesh = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: 1, side: THREE.DoubleSide, envMapIntensity: 0.6 }));
     this.mesh.bind(c.skeleton, new THREE.Matrix4());
     this.mesh.frustumCulled = false;

@@ -40,7 +40,7 @@ export const LIMB = { L: 12, R: 25, l: 38, r: 51 } as const;
 interface Chain {
   up: THREE.Bone; low: THREE.Bone; end: THREE.Bone; toe?: THREE.Bone; collar?: THREE.Bone;
   u0: THREE.Vector3; l0: THREE.Vector3; h0: THREE.Vector3; e0: THREE.Vector3; n0: THREE.Vector3;
-  fingers: { bone: THREE.Bone; axis: THREE.Vector3; k: number }[];
+  fingers: { bone: THREE.Bone; axis: THREE.Vector3; k: number; more: number }[];
   pole: THREE.Vector3;
   B0u: THREE.Matrix4; B0l: THREE.Matrix4; B0e: THREE.Matrix4;
 }
@@ -85,13 +85,13 @@ export class Rig {
             const p = pos(`${f}_0${j}_${s}`);
             const q = j < 3 ? pos(`${f}_0${j + 1}_${s}`) : null;
             const dir = q ? q.sub(p).normalize() : e0;
-            fingers.push({ bone: b[`${f}_0${j}_${s}`]!, axis: dir.clone().cross(n0).normalize(), k: j === 1 ? 1.15 : j === 2 ? 1.6 : 1 });
+            fingers.push({ bone: b[`${f}_0${j}_${s}`]!, axis: dir.clone().cross(n0).normalize(), k: j === 1 ? 1.15 : j === 2 ? 1.6 : 1, more: { index: -0.1, middle: 0, ring: 0.08, pinky: 0.16 }[f]! });
           }
         for (const j of [1, 2, 3]) {
           const p = pos(`thumb_0${j}_${s}`);
           const dir = j < 3 ? pos(`thumb_0${j + 1}_${s}`).sub(p).normalize() : e0;
           const to = n0.clone().multiplyScalar(0.7).addScaledVector(across, -0.7);
-          fingers.push({ bone: b[`thumb_0${j}_${s}`]!, axis: dir.clone().cross(to).normalize(), k: j === 1 ? 0.35 : 0.6 });
+          fingers.push({ bone: b[`thumb_0${j}_${s}`]!, axis: dir.clone().cross(to).normalize(), k: j === 1 ? 0.35 : 0.6, more: 0.3 });
         }
       } else n0 = new THREE.Vector3(0, 1, 0);
       n0.addScaledVector(e0, -n0.dot(e0)).normalize();
@@ -144,14 +144,17 @@ export class Rig {
       // the collar bone and shoulder blade follow a raised arm
       const full = new THREE.Quaternion().setFromUnitVectors(c.u0, u);
       const up = Math.max(0, Math.min(1, (u.y - c.u0.y) * 0.75));
-      const k = new THREE.Quaternion().slerp(full, 0.3 * up);
+      // and the shoulders of older children drop with a hanging arm, so that they slope
+      const drop = Math.max(0, Math.min(1, (c.u0.y - u.y) * 3)) * Math.max(0, Math.min(1, (this.child.age - 6) / 5));
+      const k = new THREE.Quaternion().slerp(full, 0.3 * up + 0.42 * drop);
       c.collar.quaternion.copy(k);
       c.up.quaternion.premultiply(k.clone().invert());
     }
     c.low.quaternion.copy(this.q.copy(qu).invert()).multiply(ql);
     c.end.quaternion.copy(this.q.copy(ql).invert()).multiply(qe);
     const curl = p[o + 12]!;
-    for (const f of c.fingers) f.bone.quaternion.setFromAxisAngle(f.axis, curl * f.k);
+    // a hand at rest curls more towards the little finger
+    for (const f of c.fingers) f.bone.quaternion.setFromAxisAngle(f.axis, (curl + f.more * (1 - Math.min(1, Math.abs(curl)))) * f.k);
   }
 
   /** Where a bone is, in the world. */

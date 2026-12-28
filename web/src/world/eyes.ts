@@ -26,6 +26,7 @@ export function eye(): { mat: MeshPhysicalMaterial; u: Record<string, IUniform> 
     uGrain: { value: grain() },
     uLid: { value: 0.3 }, // height of the upper lid, for the shade under it
     uLow: { value: -0.4 },
+    uDeep: { value: 0 }, // older eyes: a darker iris with a clear rim
     uBlue: { value: 0.5 }, // the whites of a baby's eyes are bluish
   };
   const mat = new MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.06, specularIntensity: 1, envMapIntensity: 1 });
@@ -37,7 +38,7 @@ export function eye(): { mat: MeshPhysicalMaterial; u: Record<string, IUniform> 
       .replace("uniform mat4 uHeadInv;", "uniform mat3 uTurn;")
       .replace("mat3( matrix )", "uTurn");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vBall; varying vec3 vSee; varying vec3 vHead; uniform vec3 uIris, uIris2; uniform float uSize, uPupil, uRed, uLid, uLow, uBlue; uniform sampler2D uGrain; float eyeShade;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vBall; varying vec3 vSee; varying vec3 vHead; uniform vec3 uIris, uIris2; uniform float uSize, uPupil, uRed, uLid, uLow, uBlue, uDeep; uniform sampler2D uGrain; float eyeShade;")
       .replace(
         "#include <map_fragment>",
         `
@@ -53,7 +54,8 @@ export function eye(): { mat: MeshPhysicalMaterial; u: Record<string, IUniform> 
 	float fibre = texture2D( uGrain, vec2( ang * 6., r * .22 ) ).b * .6 + texture2D( uGrain, vec2( ang * 13., r * .35 + .4 ) ).b * .4;
 	float ring = smoothstep( .32, .62, r + ( fibre - .5 ) * .25 );
 	vec3 iris = mix( uIris2, uIris, ring ) * ( .55 + .95 * fibre );
-	iris *= 1. - .72 * smoothstep( .74, 1., r );
+	iris *= 1. - mix( .72, .86, uDeep ) * smoothstep( mix( .74, .66, uDeep ), 1., r );
+	iris = mix( iris, vec3( dot( iris, vec3( .3, .5, .2 ) ) ), .3 * uDeep ) * ( 1. - .3 * uDeep );
 	// light through the front pools on the far side of the iris
 	iris *= .75 + .7 * smoothstep( .3, -.8, hit.y / sin( uSize ) );
 	float pupil = 1. - smoothstep( uPupil - .035, uPupil + .035, r );

@@ -84,6 +84,14 @@ export function shape(d: Data, age: number, g: Genes): Float32Array {
       add(d.anchors[`${e}-male-${a}`]!, k * w[a] * g.male);
       add(d.anchors[`${e}-female-${a}`]!, k * w[a] * (1 - g.male));
     }
+    // every child's chest is kept flat under the clothes
+    const m = d.anchors[`${e}-male-young`]!, f = d.anchors[`${e}-female-young`]!, q = k * w.young * (1 - g.male), a = d.bones.indexOf("spine_02"), b = d.bones.indexOf("spine_03");
+    if (q > 0)
+      for (let i = 0; i < d.n; i++) {
+        let on = 0;
+        for (let j = 0; j < 4; j++) if (d.si[i * 4 + j] === a || d.si[i * 4 + j] === b) on += d.sw[i * 4 + j]!;
+        if (on) out[i * 3 + 2]! += (m[i * 3 + 2]! - f[i * 3 + 2]!) * q * Math.min(1, (on / 255) * 1.3);
+      }
   }
   const more: Record<string, number> = {};
   for (const [f, ys] of Object.entries(BY_AGE)) more[f] = pick(AGE_AT, ys, age);
